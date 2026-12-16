@@ -1,6 +1,6 @@
 # Core dependencies
 pandas>=2.0.0
-chardet>=5.0.0
+chardet>=5.2.0
 fastmcp>=1.0.0
 psutil>=7.2.2
 sqlalchemy>=2.0.0
