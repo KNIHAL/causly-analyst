@@ -40,3 +40,9 @@ last updated: 2026-09-23
 - GitHub release deferred; GIF/demo video only after full testing and release
 - install command name decided at release phase (reserve npm/PyPI names causly-analyst early)
 
+
+## 2026-12-17: pandasbench is our own benchmark
+- build our own OSS benchmark (pandasbench/) instead of adopting a public one first
+- answer key from pandas code, no LLM judge; drives the real runtime via /chat
+- v1 = Olist, 23 cases; public benchmarks (KramaBench, DA-Code) considered later after license check
+
