@@ -5,7 +5,7 @@ Goal: click through everything nobody has looked at in a browser or the Tauri wi
 ## 0. Setup
 - [ ] `git checkout main; git pull`
 - [ ] Close any old runtime that holds port 8765 (Task Manager -> python / causly runtime)
-- [ ] Backend: start the desktop runtime with the .venv python (`desktop_runtime/main.py`)
+- [ ] Backend: start the desktop runtime with the .venv python (`python -m desktop_runtime.main` from the repo root)
 - [ ] Frontend: `cd desktop-app; npm ci; npm run dev`, open http://localhost:3000
 - [ ] Settings dir is `~/.causly-analyst` (old `~/.panda-agent` migrated, nothing lost)
 
