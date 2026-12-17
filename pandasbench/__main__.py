@@ -65,11 +65,33 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     keys = olist.compute_keys(args.data)
-    print(f"pandasbench {__version__}: {len(cases)} cases, provider={args.provider}, model={args.model or 'default'}", flush=True)
+    started = dt.datetime.now()
+    meta = {
+        "suite": args.suite,
+        "provider": args.provider,
+        "model": args.model,
+        "date": started.strftime("%Y-%m-%d %H:%M"),
+        "version": __version__,
+        "cases_selected": len(cases),
+    }
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stem = f"{started:%Y%m%d-%H%M%S}_{args.suite}_{args.provider}"
+    done: list[CaseResult] = []
+
+    def save() -> dict:
+        """Write the report after every case, so a stopped run still leaves results."""
+        summary = summarize(done, meta)
+        (out / f"{stem}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        (out / f"{stem}.md").write_text(to_markdown(summary), encoding="utf-8")
+        return summary
 
     def show(r: CaseResult) -> None:
+        done.append(r)
+        save()
         print(f"  {'PASS' if r.passed else 'FAIL'}  {r.id:<14} {r.seconds:>6.1f}s  tools={len(r.tools)}", flush=True)
 
+    print(f"pandasbench {__version__}: {len(cases)} cases, provider={args.provider}, model={args.model or 'default'}", flush=True)
     with contextlib.ExitStack() as stack:
         base_url = args.base_url or stack.enter_context(spawn_runtime(args.data))
 
@@ -81,22 +103,12 @@ def main(argv: list[str] | None = None) -> int:
 
         results = run_suite(cases, keys, ask, delay=args.delay, on_result=show)
 
-    meta = {
-        "suite": args.suite,
-        "provider": args.provider,
-        "model": args.model,
-        "date": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "version": __version__,
-    }
-    summary = summarize(results, meta)
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    stem = f"{dt.datetime.now():%Y%m%d-%H%M%S}_{args.suite}_{args.provider}"
-    (out / f"{stem}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    (out / f"{stem}.md").write_text(to_markdown(summary), encoding="utf-8")
-    print(f"\nAccuracy: {summary['passed']}/{summary['total']} ({summary['accuracy']}%)")
+    summary = save()
+    if len(results) < len(cases):
+        print(f"\nStopped early after repeated errors (often a daily token limit): ran {len(results)} of {len(cases)} cases.")
+    print(f"Accuracy on the cases that ran: {summary['passed']}/{summary['total']} ({summary['accuracy']}%)")
     print(f"Report: {out / (stem + '.md')}")
-    return 0 if summary["total"] else 1
+    return 0
 
 
 if __name__ == "__main__":

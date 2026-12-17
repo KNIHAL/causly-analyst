@@ -49,6 +49,7 @@ def to_markdown(summary: dict[str, Any]) -> str:
         f"- pandasbench version: {meta.get('version')}",
         "",
         f"**Accuracy: {summary['passed']}/{summary['total']} ({summary['accuracy']}%)**",
+        *([f"**Partial run: {summary['total']} of {meta['cases_selected']} selected cases ran (stopped after repeated errors).**"] if meta.get("cases_selected") and summary["total"] < meta["cases_selected"] else []),
         f"Average time per question: {summary['avg_seconds']} s. Average tool calls: {summary['avg_tool_calls']}.",
         "",
         "## By category",

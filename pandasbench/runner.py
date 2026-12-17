@@ -98,13 +98,20 @@ def run_suite(
     delay: float = 8,
     on_result: Callable[[CaseResult], None] | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    max_consecutive_errors: int = 2,
 ) -> list[CaseResult]:
+    """Run cases in order. Stops early after `max_consecutive_errors` provider/runtime errors in a row
+    (for example a daily token limit), so a partial run still yields a usable report."""
     results: list[CaseResult] = []
+    errors_in_a_row = 0
     for index, case in enumerate(cases):
         outcome = run_case(case, keys, ask, sleep=sleep)
         results.append(outcome)
+        errors_in_a_row = errors_in_a_row + 1 if outcome.error else 0
         if on_result:
             on_result(outcome)
+        if max_consecutive_errors and errors_in_a_row >= max_consecutive_errors:
+            break
         if delay and index < len(cases) - 1:
             sleep(delay)
     return results

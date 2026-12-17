@@ -209,3 +209,15 @@ def test_report_has_accuracy_and_failure_details(data_dir: Path) -> None:
     assert summary["total"] == 2 and summary["passed"] == 0 and summary["accuracy"] == 0.0
     text = to_markdown(summary)
     assert "Accuracy: 0/2" in text and "basic-01" in text and "Failures" in text
+
+def test_run_stops_early_after_repeated_provider_errors(data_dir: Path) -> None:
+    keys = olist.compute_keys(data_dir)
+    cases = select(load_cases("olist"), ["basic"], None)
+    calls: list[str] = []
+
+    def quota(question: str) -> ChatResult:
+        calls.append(question)
+        return ChatResult(error={"message": "daily token limit", "code": "quota"})
+
+    results = run_suite(cases, keys, quota, delay=0, max_consecutive_errors=2, sleep=lambda s: None)
+    assert len(results) == 2 and all(r.error for r in results)  # 2 cases, each retried as a rate limit
