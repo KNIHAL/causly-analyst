@@ -96,6 +96,21 @@ def _from_anthropic_response(response: Any) -> LLMResponse:
     )
 
 
+def _sdk_accepts_temperature() -> bool:
+    """Newer anthropic SDKs dropped `temperature` from messages.create/stream, so only send it if supported."""
+    import inspect
+
+    try:
+        from anthropic.resources.messages import Messages
+
+        return "temperature" in inspect.signature(Messages.create).parameters
+    except Exception:  # noqa: BLE001 - be permissive on unknown SDK layouts
+        return True
+
+
+_SDK_ACCEPTS_TEMPERATURE = _sdk_accepts_temperature()
+
+
 class ClaudeProvider(LLMProvider):
     def __init__(
         self,
@@ -140,9 +155,10 @@ class ClaudeProvider(LLMProvider):
         kwargs: dict[str, Any] = {
             "model": self._model,
             "max_tokens": max_tokens,
-            "temperature": temperature,
             "messages": _to_anthropic_messages(messages),
         }
+        if _SDK_ACCEPTS_TEMPERATURE:
+            kwargs["temperature"] = temperature
         if system:
             kwargs["system"] = system
         tool_dicts = _to_anthropic_tools(tools)

@@ -9,3 +9,4 @@ artifacts_visualization/artifacts.db
 .next/
 node_modules/
 /build/
+/pandasbench/results/
