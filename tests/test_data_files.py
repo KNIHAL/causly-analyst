@@ -165,3 +165,20 @@ def test_upload_enforces_size_cap(data_dir, monkeypatch):
 def test_preview_function_rejects_path_outside_root(tmp_path):
     with pytest.raises(EntityNotFoundError):
         data_files.preview(tmp_path, "../outside.csv")
+
+def test_upload_and_preview_legacy_xls(data_dir):
+    xlwt = pytest.importorskip("xlwt")
+    wb = xlwt.Workbook()
+    ws = wb.add_sheet("Old")
+    for col, head in enumerate(["a", "b"]):
+        ws.write(0, col, head)
+    for row in range(1, 4):
+        ws.write(row, 0, row)
+        ws.write(row, 1, row * 2)
+    buf = io.BytesIO()
+    wb.save(buf)
+    resp = client.put("/data-folder/files/legacy.xls", content=buf.getvalue())
+    assert resp.status_code == 200, resp.text
+    assert "legacy.xls#Old" in [f["entity"] for f in resp.json()["files"]]
+    body = client.get("/data-folder/preview", params={"entity": "legacy.xls#Old"}).json()
+    assert body["columns"] == ["a", "b"]

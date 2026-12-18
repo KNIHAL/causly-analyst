@@ -1,4 +1,4 @@
-# Causly Analyst: manual test checklist (dev mode)
+﻿# Causly Analyst: manual test checklist (dev mode)
 
 Goal: click through everything nobody has looked at in a browser or the Tauri window yet. Note every failure with the page, what you did, and what happened.
 
@@ -25,7 +25,7 @@ Goal: click through everything nobody has looked at in a browser or the Tauri wi
 - [ ] File list shows files from the data folder
 - [ ] Upload a CSV and an .xlsx: both appear
 - [ ] Preview opens for CSV and xlsx (first rows, column names)
-- [ ] Upload an old .xls: note the result (xlrd is not installed, expected failure)
+- [ ] Upload an old .xls: it opens and previews like .xlsx (xlrd is in requirements)
 - [ ] Connections section: add Postgres (or CSV folder) connection, test, save, delete
 
 ## 4. Chat
@@ -63,3 +63,4 @@ Goal: click through everything nobody has looked at in a browser or the Tauri wi
 ## Bug log
 | Page | Steps | Expected | Actual |
 |------|-------|----------|--------|
+
