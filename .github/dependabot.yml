@@ -11,6 +11,8 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
     ignore:
+      # Rust crates and npm packages for Tauri must move together (the build fails otherwise).
+      - dependency-name: "@tauri-apps/*"
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
