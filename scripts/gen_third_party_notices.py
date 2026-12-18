@@ -68,7 +68,7 @@ def python_rows() -> list[tuple[str, str, str]]:
 def npm_rows() -> list[tuple[str, str]]:
     out = subprocess.run(
         "npx --yes license-checker-rseidelsohn --production --json",
-        cwd=ROOT / "desktop-app", shell=True, capture_output=True, text=True, check=True,
+        cwd=ROOT / "desktop-app", shell=True, capture_output=True, text=True, encoding="utf-8", check=True,
     ).stdout
     data = json.loads(out)
     return sorted((k, str(v["licenses"])) for k, v in data.items() if not k.startswith("desktop-app@"))
@@ -77,7 +77,7 @@ def npm_rows() -> list[tuple[str, str]]:
 def rust_groups() -> dict[str, set[str]]:
     out = subprocess.run(
         ["cargo", "metadata", "--locked", "--format-version", "1"],
-        cwd=ROOT / "desktop-app" / "src-tauri", capture_output=True, text=True, check=True,
+        cwd=ROOT / "desktop-app" / "src-tauri", capture_output=True, text=True, encoding="utf-8", check=True,
     ).stdout
     groups: dict[str, set[str]] = collections.defaultdict(set)
     for p in json.loads(out)["packages"]:
