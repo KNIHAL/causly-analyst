@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, PackageOpen, RefreshCw } from "lucide-react";
+import { AlertCircle, PackageOpen, RefreshCw, Trash2 } from "lucide-react";
 import {
+  deleteArtifact,
   formatCreated,
   listArtifacts,
   viewUrl,
@@ -52,6 +53,7 @@ export default function ArtifactsPage() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState<Artifact | null>(null);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
 
   const load = useCallback(() => {
     listArtifacts()
@@ -76,6 +78,19 @@ export default function ArtifactsPage() {
 
   const visible = filter === "all" ? items : items.filter((a) => a.artifact_type === filter);
   const closeViewer = useCallback(() => setOpen(null), []);
+
+  const remove = useCallback(async (id: number) => {
+    try {
+      await deleteArtifact(id);
+      setState((s) =>
+        s.status === "ready" ? { status: "ready", items: s.items.filter((a) => a.id !== id) } : s,
+      );
+    } catch (e) {
+      setState({ status: "error", message: describeError(e) });
+    } finally {
+      setConfirmId(null);
+    }
+  }, []);
 
   return (
     <div className="h-full overflow-y-auto bg-background">
@@ -184,10 +199,42 @@ export default function ArtifactsPage() {
                     setOpen(a);
                   }
                 }}
-                className="animate-rise group cursor-pointer overflow-hidden rounded-xl border border-border bg-surface text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent focus-visible:border-accent focus-visible:outline-none"
+                className="animate-rise group relative cursor-pointer overflow-hidden rounded-xl border border-border bg-surface text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent focus-visible:border-accent focus-visible:outline-none"
                 style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
               >
                 <Thumb artifact={a} />
+                <div
+                  className="absolute top-2 right-2 z-10"
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  {confirmId === a.id ? (
+                    <span className="flex items-center gap-2 rounded-md border border-border bg-surface px-2 py-1 text-xs shadow-sm">
+                      <span className="text-text-secondary">Delete?</span>
+                      <button
+                        onClick={() => remove(a.id)}
+                        className="font-medium text-danger hover:underline"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        onClick={() => setConfirmId(null)}
+                        className="text-text-secondary hover:underline"
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmId(a.id)}
+                      aria-label="Delete artifact"
+                      title="Delete"
+                      className="grid h-7 w-7 place-items-center rounded-md border border-border bg-surface text-text-secondary opacity-0 transition-opacity hover:border-danger hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
                 <div className="p-3">
                   <div className="truncate text-sm font-medium text-text-primary">{a.title}</div>
                   <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-text-muted">

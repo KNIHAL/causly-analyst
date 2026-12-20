@@ -37,7 +37,7 @@ from agent_core import (
     tool_specs_from_gateway,
 )
 from agent_core.providers import ClaudeProvider, GeminiProvider, GroqProvider
-from artifacts_visualization.output_dirs import ENV_OUTPUT_DIR, charts_dir
+from artifacts_visualization.output_dirs import ENV_OUTPUT_DIR, charts_dir, output_root
 from artifacts_visualization.gateway_adapter import make_artifacts_visualization_contracts
 from artifacts_visualization.repository import ArtifactRepository
 from connectors.csv_connector import CSVConnector
@@ -275,6 +275,27 @@ def get_artifact(artifact_id: int) -> dict[str, Any]:
         return RUNTIME.artifacts.get(artifact_id)
     except Exception as e:  # noqa: BLE001 - ArtifactNotFoundError from the repo
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+def _remove_artifact_files(path: Path) -> None:
+    """Delete an artifact's file (and a chart's sidecar), only inside our own output folder."""
+    root = output_root().resolve()
+    for target in (path, path.with_suffix(".payload.json")):
+        try:
+            resolved = target.resolve()
+            if root in resolved.parents and resolved.is_file():
+                resolved.unlink()
+        except OSError:
+            logger.warning("Could not delete artifact file %s", target, exc_info=True)
+
+
+@app.delete("/artifacts/{artifact_id}", status_code=204)
+def delete_artifact(artifact_id: int) -> None:
+    try:
+        record = RUNTIME.artifacts.delete(artifact_id)
+    except Exception as e:  # noqa: BLE001 - ArtifactNotFoundError from the repo
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    _remove_artifact_files(Path(record["file_path"]))
 
 
 _CHART_FILE = re.compile(r"^chart_[a-z_]+_\d+_[0-9a-f]{8}\.html$")

@@ -47,3 +47,14 @@ class ArtifactRepository:
                 query = query.filter_by(artifact_type=artifact_type)
             records = query.order_by(ArtifactRecord.created_at.desc()).all()
             return [r.to_summary() for r in records]
+
+    def delete(self, artifact_id: int) -> dict:
+        """Remove the record and return what it held (the caller removes the file)."""
+        with self._session_factory() as session:
+            record = session.get(ArtifactRecord, artifact_id)
+            if record is None:
+                raise ArtifactNotFoundError(artifact_id)
+            detail = record.to_detail()
+            session.delete(record)
+            session.commit()
+            return detail
