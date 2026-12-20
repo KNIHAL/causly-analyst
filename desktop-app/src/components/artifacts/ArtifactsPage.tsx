@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, PackageOpen, RefreshCw, Trash2 } from "lucide-react";
+import { AlertCircle, PackageOpen, RefreshCw, Trash2, X } from "lucide-react";
 import {
   deleteArtifact,
   formatCreated,
@@ -11,6 +11,7 @@ import {
   type Artifact,
 } from "@/lib/artifactsApi";
 import { describeError } from "@/lib/dataApi";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import ArtifactViewer from "./ArtifactViewer";
 import TypeIcon from "./TypeIcon";
 
@@ -53,7 +54,9 @@ export default function ArtifactsPage() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState<Artifact | null>(null);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [pending, setPending] = useState<Artifact | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(() => {
     listArtifacts()
@@ -79,18 +82,23 @@ export default function ArtifactsPage() {
   const visible = filter === "all" ? items : items.filter((a) => a.artifact_type === filter);
   const closeViewer = useCallback(() => setOpen(null), []);
 
-  const remove = useCallback(async (id: number) => {
+  const confirmDelete = useCallback(async () => {
+    if (!pending) return;
+    setDeleting(true);
     try {
-      await deleteArtifact(id);
-      setState((s) =>
-        s.status === "ready" ? { status: "ready", items: s.items.filter((a) => a.id !== id) } : s,
+      await deleteArtifact(pending.id);
+      setState((st) =>
+        st.status === "ready"
+          ? { status: "ready", items: st.items.filter((x) => x.id !== pending.id) }
+          : st,
       );
     } catch (e) {
-      setState({ status: "error", message: describeError(e) });
+      setNotice(`Couldn\u2019t delete \u201c${pending.title}\u201d. ${describeError(e)}`);
     } finally {
-      setConfirmId(null);
+      setDeleting(false);
+      setPending(null);
     }
-  }, []);
+  }, [pending]);
 
   return (
     <div className="h-full overflow-y-auto bg-background">
@@ -114,6 +122,23 @@ export default function ArtifactsPage() {
             <RefreshCw size={14} className={state.status === "loading" ? "animate-spin" : ""} />
           </button>
         </div>
+
+        {notice && (
+          <div
+            role="alert"
+            className="animate-rise mt-6 flex items-start gap-3 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
+          >
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1">{notice}</div>
+            <button
+              onClick={() => setNotice(null)}
+              aria-label="Dismiss"
+              className="grid h-5 w-5 shrink-0 place-items-center rounded hover:bg-danger/10"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
 
         {state.status === "error" && (
           <div className="animate-rise mt-8 flex items-start gap-3 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
@@ -203,39 +228,8 @@ export default function ArtifactsPage() {
                 style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
               >
                 <Thumb artifact={a} />
-                <div
-                  className="absolute top-2 right-2 z-10"
-                  onClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  {confirmId === a.id ? (
-                    <span className="flex items-center gap-2 rounded-md border border-border bg-surface px-2 py-1 text-xs shadow-sm">
-                      <span className="text-text-secondary">Delete?</span>
-                      <button
-                        onClick={() => remove(a.id)}
-                        className="font-medium text-danger hover:underline"
-                      >
-                        Delete
-                      </button>
-                      <button
-                        onClick={() => setConfirmId(null)}
-                        className="text-text-secondary hover:underline"
-                      >
-                        Cancel
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => setConfirmId(a.id)}
-                      aria-label="Delete artifact"
-                      title="Delete"
-                      className="grid h-7 w-7 place-items-center rounded-md border border-border bg-surface text-text-secondary opacity-0 transition-opacity hover:border-danger hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-                <div className="p-3">
+                <div className="flex items-center gap-2 p-3">
+                  <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-text-primary">{a.title}</div>
                   <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-text-muted">
                     <span className="rounded border border-border px-1.5 py-0.5 text-text-secondary">
@@ -243,12 +237,36 @@ export default function ArtifactsPage() {
                     </span>
                     {formatCreated(a.created_at)}
                   </div>
+                  </div>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPending(a);
+                    }}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    aria-label={`Delete ${a.title}`}
+                    title="Delete"
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-text-muted transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40"
+                  >
+                    <Trash2 size={15} />
+                  </button>
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      {pending && (
+        <ConfirmDialog
+          title="Delete this artifact?"
+          detail={pending.title}
+          description={"It is removed from Artifacts and its file is deleted from this device. This can\u2019t be undone."}
+          busy={deleting}
+          onConfirm={confirmDelete}
+          onCancel={() => setPending(null)}
+        />
+      )}
 
       {open && <ArtifactViewer artifact={open} onClose={closeViewer} />}
     </div>
