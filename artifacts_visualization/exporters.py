@@ -2,7 +2,7 @@
 
 All exporters take tabular data as `list[dict]` (rows), consistent with the
 row-shape already used elsewhere in the repo (e.g. investigation_engine's
-compare_segments/drill_down inputs), and write into <repo_root>/exports/.
+compare_segments/drill_down inputs), and write into the exports folder (see output_dirs.py).
 
 PDF generation uses reportlab (pure-Python, no system deps) — the only
 library in this module not already covered by requirements.txt.
@@ -14,6 +14,7 @@ import time
 import uuid
 
 import pandas as pd
+from artifacts_visualization.output_dirs import exports_dir
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
@@ -21,10 +22,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 
 def _exports_dir() -> str:
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    exports_dir = os.path.join(base_dir, "exports")
-    os.makedirs(exports_dir, exist_ok=True)
-    return exports_dir
+    return str(exports_dir())
 
 
 def _out_path(prefix: str, ext: str) -> str:
