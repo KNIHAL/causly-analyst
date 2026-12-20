@@ -22,6 +22,9 @@ export async function listArtifacts(): Promise<Artifact[]> {
 
 export async function deleteArtifact(id: number): Promise<void> {
   const res = await runtimeFetch(`/artifacts/${id}`, { method: "DELETE" });
+  if (res.status === 405) {
+    throw new Error("The analysis engine is out of date and cannot delete yet. Restart the app.");
+  }
   if (!res.ok && res.status !== 404) {
     const text = await res.text().catch(() => "");
     throw new Error(text || `Request failed (${res.status})`);
