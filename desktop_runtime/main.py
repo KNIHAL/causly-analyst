@@ -37,7 +37,7 @@ from agent_core import (
     tool_specs_from_gateway,
 )
 from agent_core.providers import ClaudeProvider, GeminiProvider, GroqProvider
-from artifacts_visualization.chart_html import CHARTS_DIR
+from artifacts_visualization.output_dirs import ENV_OUTPUT_DIR, charts_dir
 from artifacts_visualization.gateway_adapter import make_artifacts_visualization_contracts
 from artifacts_visualization.repository import ArtifactRepository
 from connectors.csv_connector import CSVConnector
@@ -79,6 +79,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("desktop_runtime")
 
 APP_DATA_DIR = resolve_app_data_dir()
+# Charts and exports go into the app data folder (they must survive restarts).
+os.environ[ENV_OUTPUT_DIR] = str(APP_DATA_DIR)
 
 
 DATA_DIR_FILE = APP_DATA_DIR / "data_dir.txt"
@@ -287,7 +289,7 @@ def get_chart(filename: str) -> FileResponse:
     """
     if not _CHART_FILE.match(filename):
         raise HTTPException(status_code=404, detail="No such chart.")
-    path = CHARTS_DIR / filename
+    path = charts_dir() / filename
     if not path.is_file():
         raise HTTPException(status_code=404, detail="No such chart.")
     return FileResponse(path, media_type="text/html")
