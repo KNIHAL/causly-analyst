@@ -50,6 +50,7 @@ from desktop_runtime.app_paths import resolve_app_data_dir
 from desktop_runtime.connections import ConnectionManager, ConnectionSetupError
 from desktop_runtime.lifecycle import watch_parent_if_requested
 from desktop_runtime.security import install_security, runtime_token
+from desktop_runtime.tool_groups import split_tools
 from data_catalog import CatalogRepository, make_data_catalog_contracts
 from data_catalog import make_engine as make_catalog_engine
 from data_catalog import make_session_factory as make_catalog_session_factory
@@ -632,8 +633,10 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
             context.add_assistant(content=m.content)
     context.add_user(req.message)
 
-    tools = tool_specs_from_gateway(GATEWAY)
-    loop = AgentLoop(provider=provider, tool_executor=GATEWAY, tools=tools)
+    # Only the everyday tools go to the model by default; the rest it loads on request
+    # (see desktop_runtime/tool_groups.py), which keeps every model call small.
+    core_tools, tool_groups_ = split_tools(tool_specs_from_gateway(GATEWAY))
+    loop = AgentLoop(provider=provider, tool_executor=GATEWAY, tools=core_tools, tool_groups=tool_groups_)
 
     cancel = threading.Event()
 
