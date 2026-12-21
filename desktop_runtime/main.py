@@ -335,8 +335,25 @@ BASE_SYSTEM = (
     "Load data with fetch_dataset(source, entity) to get a dataset_id, then pass that dataset_id to "
     "execute_code (it appears as `df`, or use datasets={'name': id} for several tables), drill_down, "
     "compare_segments and generate_chart instead of retyping data. In execute_code assign the final "
-    "answer to `result`; a DataFrame result comes back as a new dataset_id. Answer concisely with the exact numbers."
+    "answer to `result`; a DataFrame result comes back as a new dataset_id. Never read files yourself "
+    "(no pd.read_csv): a loaded dataset is already `df`. For a question with several parts, compute every "
+    "part in one execute_code call instead of one call per part. Answer concisely with the exact numbers."
 )
+
+# Limits on one agent run and on the history sent with it. Every model call re-sends the
+# history and the tool results so far, so a run that wanders (or a very long chat) costs more
+# on each step. These are generous for normal questions and stop the runaway cases.
+MAX_AGENT_STEPS = 8  # model calls in one run
+MAX_RUN_TOKENS = 100_000  # input + output tokens in one run
+MAX_HISTORY_MESSAGES = 20  # most recent chat messages sent along (10 exchanges)
+
+
+def trim_history(history: list[ChatMessage]) -> list[ChatMessage]:
+    """The most recent messages, starting on a user message (a reply with no question is noise)."""
+    recent = history[-MAX_HISTORY_MESSAGES:]
+    while recent and recent[0].role != "user":
+        recent = recent[1:]
+    return recent
 MAX_LISTED_ENTITIES = 50
 
 
@@ -626,7 +643,7 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     # data-source-mapping block built from what's registered right now.
     resolved_system = req.system if req.system is not None else build_chat_system()
     context = ConversationContext(system=resolved_system)
-    for m in req.history:
+    for m in trim_history(req.history):
         if m.role == "user":
             context.add_user(m.content or "")
         elif m.role == "assistant":
@@ -636,7 +653,14 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     # Only the everyday tools go to the model by default; the rest it loads on request
     # (see desktop_runtime/tool_groups.py), which keeps every model call small.
     core_tools, tool_groups_ = split_tools(tool_specs_from_gateway(GATEWAY))
-    loop = AgentLoop(provider=provider, tool_executor=GATEWAY, tools=core_tools, tool_groups=tool_groups_)
+    loop = AgentLoop(
+        provider=provider,
+        tool_executor=GATEWAY,
+        tools=core_tools,
+        tool_groups=tool_groups_,
+        max_iterations=MAX_AGENT_STEPS,
+        max_total_tokens=MAX_RUN_TOKENS,
+    )
 
     cancel = threading.Event()
 
