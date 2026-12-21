@@ -10,10 +10,13 @@ import {
   FolderOpen,
   RefreshCw,
   Search,
+  Trash2,
   Upload,
 } from "lucide-react";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import {
   askAboutFilePrompt,
+  deleteDataFile,
   describeError,
   listDataFiles,
   previewFile,
@@ -58,6 +61,9 @@ export default function DataPage() {
   const [previews, setPreviews] = useState<Record<string, PreviewState>>({});
   const [savedName, setSavedName] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const dragDepth = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -145,6 +151,25 @@ export default function DataPage() {
       );
   }
 
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    const name = pendingDelete;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const next = await deleteDataFile(name);
+      setState({ status: "ready", data: next });
+      setPreviews({});
+      setOpenEntity(null);
+      setSavedName(null);
+    } catch (e) {
+      setDeleteError(`Couldn\u2019t delete \u201c${name}\u201d. ${describeError(e)}`);
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
+    }
+  }
+
   function ask(entity: string) {
     router.push(`/?ask=${encodeURIComponent(askAboutFilePrompt(entity))}`);
   }
@@ -212,6 +237,22 @@ export default function DataPage() {
                 onReplace={upload.replace}
                 onDismiss={upload.dismiss}
               />
+            </div>
+          )}
+
+          {deleteError && (
+            <div
+              role="alert"
+              className="animate-rise mt-4 flex items-start gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger"
+            >
+              <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              <span className="min-w-0 flex-1">{deleteError}</span>
+              <button
+                onClick={() => setDeleteError(null)}
+                className="shrink-0 font-medium underline-offset-2 hover:underline"
+              >
+                Dismiss
+              </button>
             </div>
           )}
 
@@ -424,6 +465,17 @@ export default function DataPage() {
                           >
                             Ask <ArrowUpRight size={12} />
                           </button>
+                          <button
+                            onClick={() => {
+                              setDeleteError(null);
+                              setPendingDelete(f.name);
+                            }}
+                            aria-label={`Delete ${f.name}`}
+                            title={`Delete ${f.name}`}
+                            className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-text-muted transition-colors hover:bg-background hover:text-danger focus-visible:ring-1 focus-visible:ring-danger focus-visible:outline-none"
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </div>
 
                         {open && (
@@ -451,6 +503,21 @@ export default function DataPage() {
           <ConnectionsSection />
         </div>
       </div>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete this file?"
+          detail={pendingDelete}
+          description={
+            files.filter((x) => x.name === pendingDelete).length > 1
+              ? `This deletes the whole workbook, all ${files.filter((x) => x.name === pendingDelete).length} sheets, from the data folder on this device. It can\u2019t be undone.`
+              : "It is deleted from the data folder on this device and the analyst can no longer read it. This can\u2019t be undone."
+          }
+          busy={deleting}
+          onConfirm={confirmDelete}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
 
       {dragging && (
         <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-background/80 backdrop-blur-sm">

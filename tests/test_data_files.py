@@ -182,3 +182,49 @@ def test_upload_and_preview_legacy_xls(data_dir):
     assert "legacy.xls#Old" in [f["entity"] for f in resp.json()["files"]]
     body = client.get("/data-folder/preview", params={"entity": "legacy.xls#Old"}).json()
     assert body["columns"] == ["a", "b"]
+
+# -- delete -------------------------------------------------------------------
+
+
+def test_delete_removes_the_file_and_returns_the_updated_list(data_dir):
+    _make_files(data_dir)
+    resp = client.delete("/data-folder/files/orders.csv")
+    assert resp.status_code == 200
+    assert not (data_dir / "orders.csv").exists()
+    assert (data_dir / "book.xlsx").exists()
+    assert {f["name"] for f in resp.json()["files"]} == {"book.xlsx"}
+
+
+def test_delete_removes_an_excel_workbook_with_all_its_sheets(data_dir):
+    _make_files(data_dir)
+    assert client.delete("/data-folder/files/book.xlsx").status_code == 200
+    assert not (data_dir / "book.xlsx").exists()
+
+
+def test_delete_unknown_file_is_404(data_dir):
+    assert client.delete("/data-folder/files/missing.csv").status_code == 404
+
+
+def test_delete_refuses_unsupported_extensions(data_dir):
+    (data_dir / "notes.txt").write_text("keep me")
+    assert client.delete("/data-folder/files/notes.txt").status_code == 404
+    assert (data_dir / "notes.txt").exists()
+
+
+def test_delete_cannot_escape_the_data_folder(data_dir, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside") / "secret.csv"
+    outside.write_text("a\n1\n")
+    for bad in ("..%2Fsecret.csv", "..\\secret.csv"):
+        assert client.delete(f"/data-folder/files/{bad}").status_code in (404, 405)
+    with pytest.raises(EntityNotFoundError):
+        data_files.delete_file(data_dir, str(outside))
+    assert outside.exists()
+
+
+def test_delete_without_a_data_folder_is_400():
+    previous = list(RUNTIME.data_roots)
+    RUNTIME.data_roots.clear()
+    try:
+        assert client.delete("/data-folder/files/orders.csv").status_code == 400
+    finally:
+        RUNTIME.data_roots.extend(previous)
