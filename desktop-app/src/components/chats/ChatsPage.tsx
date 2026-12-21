@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MessagesSquare, Pin, PinOff, Search, Trash2 } from "lucide-react";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import {
   chatStats,
   deleteChat,
@@ -47,7 +48,7 @@ export default function ChatsPage() {
   const raw = useSyncExternalStore(subscribeChats, getChatsSnapshot, () => null);
   const chats = useMemo(() => parseChats(raw), [raw]);
   const [query, setQuery] = useState("");
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [pending, setPending] = useState<StoredChat | null>(null);
   const [today] = useState(() => startOfDay(Date.now()));
 
   const filtered = useMemo(() => {
@@ -145,7 +146,6 @@ export default function ChatsPage() {
             <div className="overflow-hidden rounded-xl border border-border bg-surface">
               {list.map((c) => {
                 const { questions, steps } = chatStats(c.turns);
-                const confirming = confirmId === c.id;
 
                 return (
                   <div
@@ -170,30 +170,7 @@ export default function ChatsPage() {
                       </div>
                     </div>
 
-                    {confirming ? (
-                      <div
-                        className="flex items-center gap-1.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <span className="text-xs text-text-secondary">Delete?</span>
-                        <button
-                          onClick={() => {
-                            deleteChat(c.id);
-                            setConfirmId(null);
-                          }}
-                          className="rounded-md bg-danger px-2 py-1 text-xs font-medium text-background transition-all hover:brightness-110"
-                        >
-                          Delete
-                        </button>
-                        <button
-                          onClick={() => setConfirmId(null)}
-                          className="rounded-md border border-border px-2 py-1 text-xs text-text-secondary transition-colors hover:text-text-primary"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <div
+                    <div
                         className="flex items-center gap-0.5"
                         onClick={(e) => e.stopPropagation()}
                       >
@@ -206,7 +183,7 @@ export default function ChatsPage() {
                           {c.pinned ? <PinOff size={14} /> : <Pin size={14} />}
                         </button>
                         <button
-                          onClick={() => setConfirmId(c.id)}
+                          onClick={() => setPending(c)}
                           aria-label="Delete chat"
                           title="Delete"
                           className={`${iconButton} hover:text-danger`}
@@ -214,7 +191,7 @@ export default function ChatsPage() {
                           <Trash2 size={14} />
                         </button>
                       </div>
-                    )}
+
                   </div>
                 );
               })}
@@ -222,6 +199,19 @@ export default function ChatsPage() {
           </section>
         ))}
       </div>
+
+      {pending && (
+        <ConfirmDialog
+          title="Delete this chat?"
+          detail={pending.title}
+          description="The conversation and its tool steps will be removed from this device. Charts and exports you created stay in Artifacts."
+          onConfirm={() => {
+            deleteChat(pending.id);
+            setPending(null);
+          }}
+          onCancel={() => setPending(null)}
+        />
+      )}
     </div>
   );
 }
