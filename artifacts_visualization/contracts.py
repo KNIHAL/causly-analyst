@@ -1,13 +1,16 @@
 """Pydantic contracts for artifacts-visualization tools.
 
-generate_chart takes a `dataset_id` + column names (preferred, token-cheap) or the
-legacy literal `columns` list of {name, type, values}.
+generate_chart takes a `dataset_id` + column names. The legacy literal `columns` list of
+{name, type, values} is still accepted (so older callers keep working) but is kept out of the
+JSON schema the model sees: it cost ~800 tokens on every model call, and a model that re-types
+data often sends it wrong (empty or missing values).
 """
 from __future__ import annotations
 
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 
 class ChartColumn(BaseModel):
@@ -63,8 +66,8 @@ ChartType = Literal[
 
 
 class GenerateChartInput(BaseModel):
-    """Preferred: pass `dataset_id` plus column names; the tool aggregates, sorts and
-    draws. Legacy: pass literal `columns` instead (small, already-aggregated data)."""
+    """Pass `dataset_id` plus column names; the tool aggregates, sorts and draws.
+    (Literal `columns` are still accepted by validation but are not part of the model-facing schema.)"""
 
     chart_type: ChartType = Field(
         description="bar/horizontal_bar/stacked_bar: compare categories (use horizontal_bar for "
@@ -73,7 +76,8 @@ class GenerateChartInput(BaseModel):
         "numeric column."
     )
     dataset_id: str | None = Field(
-        default=None, description="Dataset to chart (from load/execute_code). Preferred over `columns`."
+        default=None,
+        description="Dataset to chart: the dataset_id from fetch_dataset or execute_code. Required.",
     )
     x: str | None = Field(default=None, description="Column for the x axis / categories / histogram values.")
     y: list[str] | None = Field(
@@ -96,10 +100,10 @@ class GenerateChartInput(BaseModel):
     time_grain: Literal["day", "month", "year"] | None = Field(
         default=None, description="If x is a date, group it by day/month/year."
     )
-    columns: list[ChartColumn] | None = Field(
+    columns: SkipJsonSchema[list[ChartColumn] | None] = Field(
         default=None,
         description="Legacy: literal column data (a labels column plus numeric columns). "
-        "Use `dataset_id` instead whenever the data is already loaded.",
+        "Hidden from the model-facing schema; use `dataset_id`.",
     )
     title: str = Field(default="Chart", description="Chart title.")
 
@@ -111,7 +115,10 @@ class GenerateChartInput(BaseModel):
     @model_validator(mode="after")
     def _one_source(self) -> "GenerateChartInput":
         if bool(self.dataset_id) == bool(self.columns):
-            raise ValueError("Provide exactly one of `dataset_id` (preferred) or `columns`.")
+            raise ValueError(
+                "Pass `dataset_id` (from fetch_dataset or execute_code) with the column names to plot "
+                "as `x` and `y`; do not send the data itself."
+            )
         return self
 
 

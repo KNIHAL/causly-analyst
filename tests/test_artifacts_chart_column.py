@@ -48,8 +48,21 @@ def test_missing_name_rejected_with_actionable_message():
     assert "needs a `name`" in str(exc.value)
 
 
-def test_json_schema_has_no_required_column_fields():
+def test_column_schema_has_no_required_fields():
     # Provider-side schema validation must not reject the call before our own
     # validator can return a readable error to the model.
+    from artifacts_visualization.contracts import ChartColumn
+
+    assert "required" not in ChartColumn.model_json_schema()
+
+
+def test_model_facing_chart_schema_hides_literal_columns():
+    # The model must chart by dataset_id: literal `columns` cost ~800 tokens per call and a
+    # model re-typing data often sent it empty. Validation still accepts them for old callers.
     schema = GenerateChartInput.model_json_schema()
-    assert "required" not in schema["$defs"]["ChartColumn"]
+    assert "columns" not in schema["properties"]
+    assert "ChartColumn" not in schema.get("$defs", {})
+    legacy = GenerateChartInput(
+        chart_type="bar", columns=[{"name": "a", "values": ["x"]}, {"name": "b", "values": [1]}]
+    )
+    assert legacy.columns and legacy.columns[0].name == "a"
