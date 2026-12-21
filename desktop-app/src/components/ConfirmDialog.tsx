@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Trash2 } from "lucide-react";
 
 /** A small centered "are you sure?" dialog for destructive actions. Cancel has the focus. */
@@ -30,9 +31,10 @@ export default function ConfirmDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onCancel, busy]);
 
-  return (
+  // Portal on <body> so animated ancestors (transform) can't shrink the overlay.
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-6 backdrop-blur-sm"
       onClick={busy ? undefined : onCancel}
     >
       <div
@@ -75,10 +77,11 @@ export default function ConfirmDialog({
             onClick={onConfirm}
             className="rounded-lg bg-danger px-3.5 py-1.5 text-xs font-medium text-white transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
           >
-            {busy ? "Deleting\u2026" : confirmLabel}
+            {busy ? "Working\u2026" : confirmLabel}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

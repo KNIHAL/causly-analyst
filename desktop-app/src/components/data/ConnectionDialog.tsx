@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, ArrowLeft, Search, X } from "lucide-react";
 import {
   saveConnection,
@@ -121,9 +122,12 @@ export default function ConnectionDialog({
     }
   }
 
-  return (
+  // Rendered in a portal on <body>: an animated ancestor (animate-rise uses a
+  // transform) would otherwise become the containing block for `fixed` and
+  // squeeze the overlay into the Data page's own column.
+  return createPortal(
     <div
-      className="fixed inset-0 z-40 grid place-items-center bg-black/50 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm sm:p-8"
       onClick={() => !busy && onClose()}
     >
       <div
@@ -131,7 +135,11 @@ export default function ConnectionDialog({
         aria-modal="true"
         aria-label={type ? `Connect ${type.label}` : "Add a connection"}
         onClick={(e) => e.stopPropagation()}
-        className="animate-rise flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+        className={`animate-rise flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl ${
+          type
+            ? "max-h-[90vh] max-w-lg"
+            : "h-[min(78vh,680px)] max-w-3xl"
+        }`}
       >
         <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-3">
           {type && !editing && (
@@ -161,22 +169,27 @@ export default function ConnectionDialog({
         </div>
 
         {!type && (
-          <div className="overflow-y-auto p-4">
-            <div className="relative">
-              <Search
-                size={14}
-                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted"
-              />
-              <input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search databases and apps"
-                aria-label="Search connection types"
-                className={`${inputClass} pl-9`}
-              />
+          <>
+            <div className="border-b border-border-subtle px-4 py-3">
+              <div className="relative">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted"
+                />
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search databases and apps"
+                  aria-label="Search connection types"
+                  className={`${inputClass} pl-9`}
+                />
+              </div>
+              <p className="mt-2 font-mono text-[11px] text-text-muted">
+                {filtered.length} of {types.length} connectors
+              </p>
             </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto p-4 sm:grid-cols-2 lg:grid-cols-3">
               {filtered.map((t) => (
                 <button
                   key={t.id}
@@ -184,10 +197,12 @@ export default function ConnectionDialog({
                     setTypeId(t.id);
                     setValues(initialValues(t));
                   }}
-                  className="rounded-xl border border-border bg-background px-3 py-2.5 text-left transition-colors hover:border-accent"
+                  className="rounded-xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:border-accent hover:bg-surface-hover focus-visible:border-accent focus-visible:outline-none"
                 >
                   <div className="text-sm font-medium text-text-primary">{t.label}</div>
-                  <div className="mt-0.5 text-[11px] text-text-muted">{t.description}</div>
+                  <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-text-muted">
+                    {t.description}
+                  </div>
                 </button>
               ))}
               {filtered.length === 0 && (
@@ -196,7 +211,7 @@ export default function ConnectionDialog({
                 </div>
               )}
             </div>
-          </div>
+          </>
         )}
 
         {type && (
@@ -252,6 +267,7 @@ export default function ConnectionDialog({
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

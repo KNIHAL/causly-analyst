@@ -11,6 +11,7 @@ import {
   type ConnectionTypeInfo,
 } from "@/lib/connectionsApi";
 import { describeError } from "@/lib/dataApi";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import ConnectionDialog from "./ConnectionDialog";
 
 type LoadState =
@@ -46,7 +47,7 @@ function StatusDot({ status }: { status: Connection["status"] }) {
 export default function ConnectionsSection() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [dialog, setDialog] = useState<{ editing?: Connection } | null>(null);
-  const [confirmType, setConfirmType] = useState<string | null>(null);
+  const [confirmType, setConfirmType] = useState<Connection | null>(null);
   const [busyType, setBusyType] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ type: string; message: string } | null>(null);
 
@@ -89,6 +90,7 @@ export default function ConnectionsSection() {
       setConfirmType(null);
       load();
     } catch (e) {
+      setConfirmType(null);
       setRowError({ type, message: describeError(e) });
     } finally {
       setBusyType(null);
@@ -160,7 +162,6 @@ export default function ConnectionsSection() {
         )}
 
         {connections.map((c) => {
-          const confirming = confirmType === c.type;
           const busy = busyType === c.type;
           const message = rowError?.type === c.type ? rowError.message : c.status === "error" ? c.message : null;
 
@@ -171,25 +172,7 @@ export default function ConnectionsSection() {
                 <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{c.label}</span>
                 <StatusDot status={c.status} />
 
-                {confirming ? (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-text-secondary">Remove?</span>
-                    <button
-                      onClick={() => remove(c.type)}
-                      disabled={busy}
-                      className="rounded-md bg-danger px-2 py-1 text-xs font-medium text-background transition-all hover:brightness-110 disabled:opacity-60"
-                    >
-                      Remove
-                    </button>
-                    <button
-                      onClick={() => setConfirmType(null)}
-                      className="rounded-md border border-border px-2 py-1 text-xs text-text-secondary transition-colors hover:text-text-primary"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-0.5">
+                <div className="flex items-center gap-0.5">
                     <button
                       onClick={() => runTest(c.type)}
                       disabled={busy}
@@ -208,7 +191,7 @@ export default function ConnectionsSection() {
                       <Pencil size={13} />
                     </button>
                     <button
-                      onClick={() => setConfirmType(c.type)}
+                      onClick={() => setConfirmType(c)}
                       aria-label={`Remove ${c.label}`}
                       title="Remove"
                       className={`${iconButton} hover:text-danger`}
@@ -216,7 +199,7 @@ export default function ConnectionsSection() {
                       <Trash2 size={13} />
                     </button>
                   </div>
-                )}
+
               </div>
               {message && (
                 <p className="mt-1.5 pl-7 text-xs break-words text-danger">{message}</p>
@@ -225,6 +208,18 @@ export default function ConnectionsSection() {
           );
         })}
       </div>
+
+      {confirmType && (
+        <ConfirmDialog
+          title="Remove this connection?"
+          detail={confirmType.label}
+          description="The saved details are deleted from this computer. Your data in the source is not touched, and you can connect again at any time."
+          confirmLabel="Remove"
+          busy={busyType === confirmType.type}
+          onConfirm={() => remove(confirmType.type)}
+          onCancel={() => setConfirmType(null)}
+        />
+      )}
 
       {dialog && state.status === "ready" && (
         <ConnectionDialog
