@@ -57,7 +57,8 @@ def parse_sse(text: str) -> list[tuple[str, dict]]:
     for block in text.strip().split("\n\n"):
         lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
         events.append((lines["event"], json.loads(lines["data"])))
-    return events
+    # llm_usage (timing/tokens per model call) is not what these tests are about
+    return [e for e in events if e[0] != "llm_usage"]
 
 
 def test_chat_streams_tool_events_then_final(fake_runtime):
