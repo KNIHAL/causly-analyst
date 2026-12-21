@@ -20,13 +20,14 @@ import os
 import re
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from agent_core import (
     AgentCancelled,
@@ -51,6 +52,7 @@ from desktop_runtime.connections import ConnectionManager, ConnectionSetupError
 from desktop_runtime.lifecycle import watch_parent_if_requested
 from desktop_runtime.security import install_security, runtime_token
 from desktop_runtime.tool_groups import split_tools
+from desktop_runtime.usage import UsageStore
 from data_catalog import CatalogRepository, make_data_catalog_contracts
 from data_catalog import make_engine as make_catalog_engine
 from data_catalog import make_session_factory as make_catalog_session_factory
@@ -85,6 +87,8 @@ os.environ[ENV_OUTPUT_DIR] = str(APP_DATA_DIR)
 
 
 DATA_DIR_FILE = APP_DATA_DIR / "data_dir.txt"
+# Counts of model calls (tokens, seconds), never content; see desktop_runtime/usage.py.
+USAGE = UsageStore(APP_DATA_DIR / "usage.db")
 
 
 def load_data_folder() -> Path:
@@ -227,6 +231,20 @@ class ChatRequest(BaseModel):
     system: str | None = None
     history: list[ChatMessage] = []
     message: str
+    # Which UI chat this message belongs to; only used to total usage per chat.
+    chat_id: str | None = Field(default=None, max_length=64)
+
+
+@app.get("/usage")
+def usage_summary(period: Literal["today", "month", "all"] = "month") -> dict[str, Any]:
+    """Tokens and time used by this app: totals, per model and per day."""
+    return USAGE.summary(period)
+
+
+@app.get("/usage/chats/{chat_id}")
+def usage_for_chat(chat_id: str) -> dict[str, Any]:
+    """Totals for one chat (kept even after the chat is deleted in the UI)."""
+    return USAGE.chat_total(chat_id)
 
 
 @app.get("/health")
@@ -663,6 +681,9 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     )
 
     cancel = threading.Event()
+    run_id = uuid.uuid4().hex
+    provider_name, _, requested_model = _resolve_provider_choice(req)
+    model_name = str(getattr(provider, "_model", None) or requested_model or "default")
 
     async def stream():
         # The agent loop blocks (model calls + tool runs), so it runs in a worker thread
@@ -678,9 +699,27 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         def emit(kind: str, data: dict[str, Any] | None) -> None:
             main_loop.call_soon_threadsafe(events.put_nowait, (kind, data))
 
+        def on_event(kind: str, data: dict[str, Any]) -> None:
+            if kind == "llm_usage":
+                try:
+                    USAGE.record(
+                        run_id=run_id,
+                        chat_id=req.chat_id,
+                        provider=provider_name,
+                        model=model_name,
+                        input_tokens=data.get("input_tokens", 0),
+                        output_tokens=data.get("output_tokens", 0),
+                        seconds=data.get("seconds", 0.0),
+                        waited_seconds=data.get("waited_seconds", 0.0),
+                        tool_calls=data.get("tool_calls", 0),
+                    )
+                except Exception:  # noqa: BLE001 - a usage log problem must never break a chat
+                    logger.warning("could not record usage", exc_info=True)
+            emit(kind, data)
+
         def work() -> None:
             try:
-                final = loop.run(context, should_cancel=cancel.is_set, on_event=emit)
+                final = loop.run(context, should_cancel=cancel.is_set, on_event=on_event)
                 emit("final", {"content": final.content})
             except AgentCancelled:
                 pass
