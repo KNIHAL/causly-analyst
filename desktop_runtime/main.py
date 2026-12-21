@@ -1,4 +1,4 @@
-﻿"""Desktop runtime: wires every backend module into one FastAPI app.
+"""Desktop runtime: wires every backend module into one FastAPI app.
 
 This is the process Tauri spawns as a sidecar for the desktop app. It:
   - builds one ToolGateway with every module's contracts registered
@@ -441,6 +441,19 @@ async def upload_data_file(
         writer.abort()
         raise
     return {"saved": saved.name, **list_data_files()}
+
+
+@app.delete("/data-folder/files/{filename}")
+def delete_data_file(filename: str) -> dict[str, Any]:
+    """Delete an uploaded CSV/Excel file from the data folder; answers with the updated list."""
+    root = _data_root()
+    try:
+        data_files.delete_file(root, filename)
+    except EntityNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except OSError as exc:
+        raise HTTPException(status_code=409, detail=f"Could not delete '{filename}': {exc}")
+    return list_data_files()
 
 
 class ConnectionIn(BaseModel):

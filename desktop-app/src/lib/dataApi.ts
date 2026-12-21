@@ -75,6 +75,15 @@ export async function listDataFiles(): Promise<DataFileList> {
   return res.json() as Promise<DataFileList>;
 }
 
+/** Deletes one CSV/Excel file (a whole workbook for Excel) from the data folder; returns the updated list. */
+export async function deleteDataFile(name: string): Promise<DataFileList> {
+  const res = await runtimeFetch(`/data-folder/files/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<DataFileList>;
+}
+
 export async function previewFile(entity: string, limit = 20): Promise<FilePreview> {
   const qs = new URLSearchParams({ entity, limit: String(limit) });
   const res = await runtimeFetch(`/data-folder/preview?${qs}`);

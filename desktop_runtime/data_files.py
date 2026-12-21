@@ -180,3 +180,19 @@ class UploadWriter:
         except Exception as exc:
             kind = "CSV" if self._tmp.suffix in CSV_EXTS else "Excel"
             raise UploadError(f"'{self._name}' could not be read as a {kind} file: {exc}") from exc
+
+# -- delete -------------------------------------------------------------------
+
+
+def delete_file(root: Path, name: str) -> None:
+    """Delete one CSV/Excel file that sits directly in the data folder.
+
+    Only supported data files are removable, and only direct children of `root`
+    (resolve_in_root rejects `..`, absolute paths and symlinks pointing out), so
+    this can never touch anything else on disk.
+    Raises EntityNotFoundError if there is no such file.
+    """
+    path = resolve_in_root(root, name)
+    if path is None or not path.is_file() or path.suffix.lower() not in ALLOWED_EXTS:
+        raise EntityNotFoundError(f"No CSV or Excel file '{name}' in the data folder.")
+    path.unlink()
