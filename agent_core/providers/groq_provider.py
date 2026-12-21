@@ -28,6 +28,12 @@ from ..messages import LLMResponse, Message, Role, ToolCallRequest, ToolSpec, Us
 # callers should pass `model` explicitly; this is only the fallback.
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 
+# gpt-oss models "think" before answering, and the hidden reasoning tokens dominate latency
+# and token use on agent turns (a 100-token tool call can take ~20s at the default effort).
+# Tool-using analysis does not need deep reasoning, so default to "low". Other Groq models
+# reject the parameter, so it is only sent to gpt-oss models.
+DEFAULT_REASONING_EFFORT = "low"
+
 _FINISH_REASON_MAP = {
     "stop": "end_turn",
     "length": "max_tokens",
@@ -175,8 +181,10 @@ class GroqProvider(LLMProvider):
         api_key: str | None = None,
         model: str = DEFAULT_MODEL,
         client: groq.Groq | None = None,
+        reasoning_effort: str | None = DEFAULT_REASONING_EFFORT,
     ) -> None:
         self._model = model
+        self._reasoning_effort = reasoning_effort
         self._client = client or groq.Groq(api_key=api_key)
 
     def complete(
@@ -216,6 +224,8 @@ class GroqProvider(LLMProvider):
             "temperature": temperature,
             "messages": _to_groq_messages(messages, system=system),
         }
+        if self._reasoning_effort and "gpt-oss" in self._model.lower():
+            kwargs["reasoning_effort"] = self._reasoning_effort
         tool_dicts = _to_groq_tools(tools)
         if tool_dicts:
             kwargs["tools"] = tool_dicts
