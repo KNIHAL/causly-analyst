@@ -56,9 +56,12 @@ def run(provider, executor=None, *, on_event=None, **loop_kwargs):
     return loop.run(context, on_event=on_event)
 
 
-def collect(provider, executor=None, **loop_kwargs):
+def collect(provider, executor=None, *, with_usage=False, **loop_kwargs):
+    """Run the loop and gather its events. `llm_usage` (timing/tokens) is left out unless asked for."""
     events: list[tuple[str, dict]] = []
     result = run(provider, executor, on_event=lambda kind, data: events.append((kind, data)), **loop_kwargs)
+    if not with_usage:
+        events = [e for e in events if e[0] != "llm_usage"]
     return result, events
 
 
@@ -81,6 +84,30 @@ def test_events_arrive_in_order_across_a_tool_call():
         ("token", {"text": "The answer "}),
         ("token", {"text": "is 42."}),
     ]
+
+
+def test_llm_usage_event_reports_each_model_call():
+    from agent_core.messages import Usage
+
+    provider = StreamingProvider(
+        [
+            (
+                [],
+                LLMResponse(
+                    tool_calls=[ToolCallRequest(id="c1", name="lookup", arguments={"q": "x"})],
+                    stop_reason="tool_use",
+                    usage=Usage(input_tokens=100, output_tokens=7),
+                ),
+            ),
+            (["ok"], LLMResponse(content="ok", usage=Usage(input_tokens=130, output_tokens=3))),
+        ]
+    )
+
+    _, events = collect(provider, with_usage=True)
+
+    usage = [data for kind, data in events if kind == "llm_usage"]
+    assert [(u["input_tokens"], u["output_tokens"], u["tool_calls"]) for u in usage] == [(100, 7, 1), (130, 3, 0)]
+    assert all(u["seconds"] >= 0 and u["waited_seconds"] == 0 for u in usage)
 
 
 def test_tool_result_event_carries_the_truncated_content_the_model_sees():

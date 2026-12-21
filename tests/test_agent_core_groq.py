@@ -187,3 +187,46 @@ def test_complete_wraps_response_parsing_failure_in_llm_provider_error():
 
     with pytest.raises(LLMProviderError):
         provider.complete([Message(role=Role.USER, content="hi")])
+
+# ---------------------------------------------------------------------------
+# reasoning_effort (only sent to gpt-oss models)
+# ---------------------------------------------------------------------------
+
+def _sent_kwargs(provider, mock_client):
+    provider.complete([Message(role=Role.USER, content="hi")])
+    return mock_client.chat.completions.create.call_args.kwargs
+
+
+def _ok_client():
+    mock_client = MagicMock()
+    choice = SimpleNamespace(
+        message=SimpleNamespace(content="ok", tool_calls=None), finish_reason="stop"
+    )
+    mock_client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[choice], usage=None, id="r1", model="m"
+    )
+    return mock_client
+
+
+def test_gpt_oss_defaults_to_low_reasoning_effort():
+    client = _ok_client()
+    kwargs = _sent_kwargs(GroqProvider(client=client, model="openai/gpt-oss-120b"), client)
+    assert kwargs["reasoning_effort"] == "low"
+
+
+def test_reasoning_effort_can_be_overridden_or_disabled():
+    client = _ok_client()
+    high = _sent_kwargs(
+        GroqProvider(client=client, model="openai/gpt-oss-20b", reasoning_effort="high"), client
+    )
+    assert high["reasoning_effort"] == "high"
+    off = _sent_kwargs(
+        GroqProvider(client=client, model="openai/gpt-oss-20b", reasoning_effort=None), client
+    )
+    assert "reasoning_effort" not in off
+
+
+def test_reasoning_effort_is_not_sent_to_other_models():
+    client = _ok_client()
+    kwargs = _sent_kwargs(GroqProvider(client=client, model="llama-3.3-70b-versatile"), client)
+    assert "reasoning_effort" not in kwargs

@@ -80,6 +80,7 @@ class AgentLoop:
         self._max_backoff_seconds = max_backoff_seconds
         self._sleep = sleep
         self.usage = Usage()
+        self._waited = 0.0  # seconds spent in rate-limit/transient backoff during the current model call
         self._max_provider_retries = max_provider_retries
         self._provider = provider
         self._tool_executor = tool_executor
@@ -118,7 +119,10 @@ class AgentLoop:
 
         for _ in range(limit):
             check_cancel()
+            self._waited = 0.0
+            started = time.monotonic()
             response = self._complete_with_recovery(context, check_cancel, on_event)
+            elapsed = time.monotonic() - started
 
             response_usage = getattr(response, "usage", None)
             if response_usage is not None:
@@ -126,6 +130,19 @@ class AgentLoop:
                     input_tokens=self.usage.input_tokens + (response_usage.input_tokens or 0),
                     output_tokens=self.usage.output_tokens + (response_usage.output_tokens or 0),
                 )
+            # Where the time and tokens of a run go, one event per model call: `seconds` is the
+            # whole call including any backoff; `waited_seconds` is the part spent waiting on a
+            # rate limit or transient error (the rest is the model itself).
+            emit(
+                "llm_usage",
+                {
+                    "seconds": round(elapsed, 2),
+                    "waited_seconds": round(self._waited, 2),
+                    "input_tokens": getattr(response_usage, "input_tokens", 0) or 0,
+                    "output_tokens": getattr(response_usage, "output_tokens", 0) or 0,
+                    "tool_calls": len(response.tool_calls or []),
+                },
+            )
 
             assistant_msg = context.add_assistant(content=response.content, tool_calls=response.tool_calls)
 
@@ -223,6 +240,7 @@ class AgentLoop:
     def _wait(self, seconds: float, check_cancel: Callable[[], None] | None) -> None:
         """Sleep in short slices so a Stop request is noticed during a backoff."""
         remaining = seconds
+        self._waited += seconds
         while remaining > 0:
             step = min(0.25, remaining)
             self._sleep(step)
