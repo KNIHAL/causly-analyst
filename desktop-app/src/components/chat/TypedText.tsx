@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Markdown from "./Markdown";
 
 /**
  * Reveals text word by word. The runtime sends the answer in one piece,
@@ -33,9 +34,9 @@ export default function TypedText({
   }, [shown, total]);
 
   return (
-    <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-text-primary">
-      {words.slice(0, shown).join("")}
+    <div>
+      <Markdown text={words.slice(0, shown).join("")} />
       {typing && <span className="caret" />}
-    </p>
+    </div>
   );
 }

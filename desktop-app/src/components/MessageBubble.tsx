@@ -5,6 +5,7 @@ import type { ChatTurn } from "@/lib/types";
 import { chartUrlFromResult, pairToolSteps } from "@/lib/toolSteps";
 import ChartCard from "./chat/ChartCard";
 import ToolStep from "./chat/ToolStep";
+import Markdown from "./chat/Markdown";
 import TypedText from "./chat/TypedText";
 
 function Marker({ children, accent }: { children: string; accent?: boolean }) {
@@ -60,9 +61,7 @@ export default function MessageBubble({
       {turn.stopped ? (
         <div className="space-y-2">
           {turn.content && (
-            <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-text-primary">
-              {turn.content}
-            </p>
+            <Markdown text={turn.content} />
           )}
         <div className="animate-rise flex items-center gap-2 font-mono text-xs text-text-muted">
           <Square size={10} fill="currentColor" />
@@ -75,10 +74,10 @@ export default function MessageBubble({
           <span className="whitespace-pre-wrap">{turn.content}</span>
         </div>
       ) : turn.streaming ? (
-        <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-text-primary">
-          {turn.content}
+        <div>
+          <Markdown text={turn.content} />
           <span className="caret" />
-        </p>
+        </div>
       ) : turn.content ? (
         <TypedText text={turn.content} animate={pending && !turn.streamed} />
       ) : pending ? (
