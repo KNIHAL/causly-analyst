@@ -41,7 +41,9 @@ class ExecuteCodeInput(BaseModel):
         default=None, description="Load this dataset as DataFrame `df` (shortcut for datasets={'df': id})."
     )
     datasets: dict[str, str] | None = Field(
-        default=None, description="{variable_name: dataset_id}; each is loaded as a DataFrame with that name."
+        default=None,
+        description="{variable_name: dataset_id}; each is loaded as a DataFrame variable with that name "
+        "(also reachable as datasets['name'] in the code).",
     )
     file_path: str | None = Field(
         default=None, description="Optional file inside a registered data folder, readable as pd.read_*(file_path)."
@@ -109,7 +111,7 @@ def make_execute_code_contract(
         if inp.dataset_id:
             names.setdefault("df", inp.dataset_id)
         for name in names:
-            if not name.isidentifier() or keyword.iskeyword(name) or name in ("pd", "file_path", "result"):
+            if not name.isidentifier() or keyword.iskeyword(name) or name in ("pd", "file_path", "result", "datasets"):
                 return _error("INVALID_INPUT", f"'{name}' is not a usable variable name for a dataset.")
         if names and dataset_resolver is None:
             return _error("INVALID_INPUT", "Loading datasets is not available in this runtime.")
