@@ -3,6 +3,7 @@
 import { AlertCircle, Square } from "lucide-react";
 import type { ChatTurn } from "@/lib/types";
 import { chartUrlFromResult, pairToolSteps } from "@/lib/toolSteps";
+import { formatSeconds, formatTokens } from "@/lib/usageApi";
 import ChartCard from "./chat/ChartCard";
 import ToolStep from "./chat/ToolStep";
 import Markdown from "./chat/Markdown";
@@ -86,6 +87,14 @@ export default function MessageBubble({
           Analysing…
         </div>
       ) : null}
+
+      {!pending && !turn.streaming && turn.usage && turn.usage.calls > 0 && (
+        <div className="font-mono text-[11px] text-text-muted">
+          {formatTokens(turn.usage.input_tokens + turn.usage.output_tokens)} tokens ·{" "}
+          {turn.usage.calls} model call{turn.usage.calls === 1 ? "" : "s"} ·{" "}
+          {formatSeconds(turn.usage.seconds)}
+        </div>
+      )}
     </section>
   );
 }

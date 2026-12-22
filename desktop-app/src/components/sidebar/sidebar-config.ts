@@ -1,4 +1,5 @@
 import {
+  ChartColumn,
   Database,
   MessagesSquare,
   Package,
@@ -10,6 +11,7 @@ export const sidebarItems = [
   { label: "Chats", icon: MessagesSquare, href: "/chats" },
   { label: "Data", icon: Database, href: "/data" },
   { label: "Artifacts", icon: Package, href: "/artifacts" },
+  { label: "Usage", icon: ChartColumn, href: "/usage" },
 ];
 
 export const sidebarBottomItems = [
