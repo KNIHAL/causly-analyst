@@ -9,7 +9,7 @@ import pytest
 from connectors.notion_connector import NotionConnector
 from connectors.errors import EntityNotFoundError
 
-DB_ID = "db-123"
+DB_ID = "43eed74f-f423-8172-a410-f14a5b353340"
 
 DATABASE_META = {
     "properties": {
@@ -125,3 +125,32 @@ def test_fetch_builds_typed_filter_for_select_property(mock_get, mock_post, conn
     connector.fetch(DB_ID, filters={"Region": "us"})
     sent_body = mock_post.call_args.kwargs["json"]
     assert sent_body["filter"] == {"property": "Region", "select": {"equals": "us"}}
+
+
+@patch("connectors.notion_connector.requests.post")
+def test_list_entities_uses_titles_and_disambiguates_duplicates(mock_post, connector):
+    title = lambda s: [{"plain_text": s}]  # noqa: E731
+    mock_post.return_value = _resp(200, {"results": [
+        {"id": "aaaaaaaa-1111-2222-3333-444444444444", "title": title("Sales Demo")},
+        {"id": "bbbbbbbb-1111-2222-3333-444444444444", "title": title("Tasks")},
+        {"id": "cccccccc-1111-2222-3333-444444444444", "title": title("Tasks")},
+        {"id": "dddddddd-1111-2222-3333-444444444444", "title": []},
+    ], "has_more": False})
+    names = connector.list_entities()
+    assert "Sales Demo" in names
+    assert "Tasks (bbbbbbbb)" in names and "Tasks (cccccccc)" in names
+    assert "dddddddd-1111-2222-3333-444444444444" in names  # untitled falls back to the id
+
+
+@patch("connectors.notion_connector.requests.post")
+@patch("connectors.notion_connector.requests.get")
+def test_fetch_accepts_title_case_insensitively(mock_get, mock_post, connector):
+    db_id = "aaaaaaaa-1111-2222-3333-444444444444"
+    mock_post.side_effect = [
+        _resp(200, {"results": [{"id": db_id, "title": [{"plain_text": "Sales Demo"}]}], "has_more": False}),
+        _resp(200, {"results": [], "has_more": False}),
+    ]
+    mock_get.return_value = _resp(200, {"properties": {"Name": {"type": "title"}}})
+    connector.fetch("sales demo")
+    assert db_id in mock_post.call_args_list[1].args[0]  # query went to the resolved id
+    assert db_id in mock_get.call_args.args[0]
