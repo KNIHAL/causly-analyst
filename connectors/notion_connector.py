@@ -3,14 +3,20 @@ token. A Notion "database" (in the structured-table sense) is an entity;
 its pages are rows, its properties are columns. Entities are addressed by
 database ID (title isn't guaranteed unique).
 
-No live account was available to test against (needs a Notion workspace +
-integration token), so this is verified against a mocked HTTP layer that
-mirrors Notion's documented request/response shapes -- see
-tests/test_connectors_notion.py. Swap in a real token and it should work
-unchanged; re-verify against a live workspace before relying on it.
+Verified against a live Notion workspace (40-row and 105-row databases,
+an empty one, bad token) and against a mocked HTTP layer -- see
+tests/test_connectors_notion.py.
+
+Entities are listed by database *title* (what the user and the model both
+know), with a short id suffix only when two databases share a title. The
+full database id is accepted everywhere too. Found by testing live: with
+bare UUIDs the agent could not tell "Sales Demo" from other databases and
+fetched them all.
 """
 
 from __future__ import annotations
+
+import re
 
 import pandas as pd
 import requests
@@ -20,6 +26,7 @@ from .errors import EntityNotFoundError
 
 _NOTION_VERSION = "2022-06-28"
 _BASE_URL = "https://api.notion.com/v1"
+_ID_RE = re.compile(r"^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$")
 
 
 def _extract_value(prop: dict):
@@ -74,6 +81,7 @@ class NotionConnector(Connector):
             "Notion-Version": _NOTION_VERSION,
             "Content-Type": "application/json",
         }
+        self._names: dict[str, str] = {}  # display name -> database id
 
     def test_connection(self) -> bool:
         try:
@@ -83,19 +91,55 @@ class NotionConnector(Connector):
             return False
 
     def list_entities(self) -> list[str]:
-        entities: list[str] = []
+        found: list[tuple[str, str]] = []  # (id, title)
         body: dict = {"filter": {"property": "object", "value": "database"}, "page_size": 100}
         while True:
             resp = requests.post(f"{_BASE_URL}/search", headers=self._headers, json=body, timeout=10)
             resp.raise_for_status()
             data = resp.json()
-            entities.extend(r["id"] for r in data.get("results", []))
+            for r in data.get("results", []):
+                title = "".join(t.get("plain_text", "") for t in r.get("title") or []).strip()
+                found.append((r["id"], title))
             if not data.get("has_more"):
                 break
             body["start_cursor"] = data["next_cursor"]
-        return sorted(entities)
+
+        counts: dict[str, int] = {}
+        for _, title in found:
+            counts[title.lower()] = counts.get(title.lower(), 0) + 1
+        names: dict[str, str] = {}
+        for db_id, title in found:
+            if not title:
+                name = db_id  # untitled: the id is all there is
+            elif counts[title.lower()] > 1:
+                name = f"{title} ({db_id.replace('-', '')[:8]})"
+            else:
+                name = title
+            names[name] = db_id
+        self._names = names
+        return sorted(names)
+
+    def _resolve(self, entity: str) -> str:
+        """A display name (any case) or a database id -> the database id."""
+        if _ID_RE.match(entity):
+            return entity  # already an id: no lookup needed
+
+        def lookup() -> str | None:
+            if entity in self._names:
+                return self._names[entity]
+            for name, db_id in self._names.items():
+                if name.lower() == entity.strip().lower():
+                    return db_id
+            return None
+
+        found = lookup()
+        if found is None:
+            self.list_entities()  # not seen yet (or a database was added): refresh once
+            found = lookup()
+        return found or entity
 
     def _get_database(self, entity: str) -> dict:
+        entity = self._resolve(entity)
         resp = requests.get(f"{_BASE_URL}/databases/{entity}", headers=self._headers, timeout=10)
         if resp.status_code == 404:
             raise EntityNotFoundError(f"No Notion database '{entity}'.")
@@ -117,6 +161,7 @@ class NotionConnector(Connector):
         limit: int | None = None,
         filters: dict | None = None,
     ):
+        entity = self._resolve(entity)
         props_meta = self._get_database(entity).get("properties", {})
         body: dict = {"page_size": min(limit, 100) if limit else 100}
         if filters:
