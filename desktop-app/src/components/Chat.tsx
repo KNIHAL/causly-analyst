@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowUp, BarChart3, Folder, Plus, Search, Sigma, Square, Table2 } from "lucide-react";
 import { checkHealth, streamChat } from "@/lib/api";
+import { addUsage } from "@/lib/usageApi";
 import { getChat, newId, saveChat } from "@/lib/chatStore";
 import {
   askAboutFilePrompt,
@@ -183,6 +184,9 @@ export default function Chat() {
 
     if (!message || busy) return;
 
+    // The chat gets its id before the first question, so the runtime can total usage per chat.
+    if (!chatIdRef.current) chatIdRef.current = newId();
+
     const userTurn: ChatTurn = {
       id: nextId(),
       role: "user",
@@ -218,6 +222,7 @@ export default function Chat() {
         undefined,
         undefined,
         controller.signal,
+        chatIdRef.current ?? undefined,
       )) {
         setTurns((t) =>
           t.map((turn) => {
@@ -256,6 +261,10 @@ export default function Chat() {
                   { kind: "result", data: evt.data },
                 ],
               };
+            }
+
+            if (evt.type === "llm_usage") {
+              return { ...turn, usage: addUsage(turn.usage, evt.data) };
             }
 
             if (evt.type === "final") {

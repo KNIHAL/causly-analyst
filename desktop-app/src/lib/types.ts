@@ -10,6 +10,8 @@ export interface ToolResultEvent {
   content: string;
 }
 
+import type { TurnUsage } from "./usageApi";
+
 export interface ChatTurn {
   id: string;
   role: Role;
@@ -22,6 +24,8 @@ export interface ChatTurn {
   streaming?: boolean;
   /** Some of this answer arrived live, so it should not be re-typed when it completes. */
   streamed?: boolean;
+  /** Tokens and time this answer used (all its model calls). */
+  usage?: TurnUsage;
   toolActivity?: (
     | { kind: "call"; data: ToolCallEvent }
     | { kind: "result"; data: ToolResultEvent }
