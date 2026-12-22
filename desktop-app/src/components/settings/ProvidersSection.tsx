@@ -12,7 +12,7 @@ import {
 
 const PROVIDER_OPTIONS = [
   { value: "claude", label: "Claude (Anthropic)", defaultModel: "claude-sonnet-4-6" },
-  { value: "gemini", label: "Gemini (Google)", defaultModel: "gemini-2.0-flash" },
+  { value: "gemini", label: "Gemini (Google)", defaultModel: "gemini-3.5-flash-lite" },
   { value: "groq", label: "Groq", defaultModel: "openai/gpt-oss-120b" },
 ];
 
