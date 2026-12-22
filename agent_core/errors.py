@@ -115,6 +115,13 @@ def _describe_wait(seconds: float) -> str:
 
 def friendly_error_message(exc: BaseException) -> str:
     """A message fit for the UI. Non-provider errors keep their own text."""
+    from .loop import AgentCancelled, AgentLoopError  # local: loop imports this module
+
+    if isinstance(exc, AgentLoopError) and not isinstance(exc, AgentCancelled):
+        return (
+            "I could not finish this within the allowed number of steps or tokens. "
+            "Try a narrower question, or split it into smaller ones."
+        )
     if not isinstance(exc, LLMProviderError):
         return str(exc)
 
@@ -136,6 +143,10 @@ def friendly_error_message(exc: BaseException) -> str:
 
 def error_code(exc: BaseException) -> str:
     """Short machine-readable code for the SSE error event."""
+    from .loop import AgentCancelled, AgentLoopError  # local: loop imports this module
+
+    if isinstance(exc, AgentLoopError) and not isinstance(exc, AgentCancelled):
+        return "budget"
     if isinstance(exc, LLMProviderError):
         kind = classify_provider_error(exc).kind
         if kind != "other":
