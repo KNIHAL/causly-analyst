@@ -16,6 +16,8 @@ export interface ConnectionTypeInfo {
   id: string;
   label: string;
   description: string;
+  /** Only tested against mocked APIs so far (no live account); shown with a Beta badge. */
+  beta?: boolean;
   fields: ConnectionField[];
 }
 
