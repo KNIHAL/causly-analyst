@@ -20,6 +20,11 @@ export type StreamEvent =
   | { type: "token"; data: { text: string } }
   /** The model call is being retried: discard any text streamed so far. */
   | { type: "retry"; data: Record<string, never> }
+  /** One model call finished: how long it took and how many tokens it used. */
+  | {
+      type: "llm_usage";
+      data: { seconds: number; waited_seconds: number; input_tokens: number; output_tokens: number; tool_calls: number };
+    }
   | { type: "error"; data: { message: string; code?: string } };
 
 /**
@@ -41,6 +46,7 @@ export async function* streamChat(
   system?: string,
   providerOverride?: { provider: string; api_key: string; model?: string },
   signal?: AbortSignal,
+  chatId?: string,
 ): AsyncGenerator<StreamEvent> {
   const res = await runtimeFetch(`/chat`, {
     method: "POST",
@@ -55,6 +61,7 @@ export async function* streamChat(
         .filter((t) => t.role === "user" || t.role === "assistant")
         .map((t) => ({ role: t.role, content: t.content })),
       message,
+      chat_id: chatId,
     }),
   });
 

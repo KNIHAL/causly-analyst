@@ -20,13 +20,14 @@ import os
 import re
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from agent_core import (
     AgentCancelled,
@@ -50,6 +51,8 @@ from desktop_runtime.app_paths import resolve_app_data_dir
 from desktop_runtime.connections import ConnectionManager, ConnectionSetupError
 from desktop_runtime.lifecycle import watch_parent_if_requested
 from desktop_runtime.security import install_security, runtime_token
+from desktop_runtime.tool_groups import split_tools
+from desktop_runtime.usage import UsageStore
 from data_catalog import CatalogRepository, make_data_catalog_contracts
 from data_catalog import make_engine as make_catalog_engine
 from data_catalog import make_session_factory as make_catalog_session_factory
@@ -84,6 +87,8 @@ os.environ[ENV_OUTPUT_DIR] = str(APP_DATA_DIR)
 
 
 DATA_DIR_FILE = APP_DATA_DIR / "data_dir.txt"
+# Counts of model calls (tokens, seconds), never content; see desktop_runtime/usage.py.
+USAGE = UsageStore(APP_DATA_DIR / "usage.db")
 
 
 def load_data_folder() -> Path:
@@ -226,6 +231,20 @@ class ChatRequest(BaseModel):
     system: str | None = None
     history: list[ChatMessage] = []
     message: str
+    # Which UI chat this message belongs to; only used to total usage per chat.
+    chat_id: str | None = Field(default=None, max_length=64)
+
+
+@app.get("/usage")
+def usage_summary(period: Literal["today", "month", "all"] = "month") -> dict[str, Any]:
+    """Tokens and time used by this app: totals, per model and per day."""
+    return USAGE.summary(period)
+
+
+@app.get("/usage/chats/{chat_id}")
+def usage_for_chat(chat_id: str) -> dict[str, Any]:
+    """Totals for one chat (kept even after the chat is deleted in the UI)."""
+    return USAGE.chat_total(chat_id)
 
 
 @app.get("/health")
@@ -334,8 +353,25 @@ BASE_SYSTEM = (
     "Load data with fetch_dataset(source, entity) to get a dataset_id, then pass that dataset_id to "
     "execute_code (it appears as `df`, or use datasets={'name': id} for several tables), drill_down, "
     "compare_segments and generate_chart instead of retyping data. In execute_code assign the final "
-    "answer to `result`; a DataFrame result comes back as a new dataset_id. Answer concisely with the exact numbers."
+    "answer to `result`; a DataFrame result comes back as a new dataset_id. Never read files yourself "
+    "(no pd.read_csv): a loaded dataset is already `df`. For a question with several parts, compute every "
+    "part in one execute_code call instead of one call per part. Answer concisely with the exact numbers."
 )
+
+# Limits on one agent run and on the history sent with it. Every model call re-sends the
+# history and the tool results so far, so a run that wanders (or a very long chat) costs more
+# on each step. These are generous for normal questions and stop the runaway cases.
+MAX_AGENT_STEPS = 8  # model calls in one run
+MAX_RUN_TOKENS = 100_000  # input + output tokens in one run
+MAX_HISTORY_MESSAGES = 20  # most recent chat messages sent along (10 exchanges)
+
+
+def trim_history(history: list[ChatMessage]) -> list[ChatMessage]:
+    """The most recent messages, starting on a user message (a reply with no question is noise)."""
+    recent = history[-MAX_HISTORY_MESSAGES:]
+    while recent and recent[0].role != "user":
+        recent = recent[1:]
+    return recent
 MAX_LISTED_ENTITIES = 50
 
 
@@ -602,6 +638,15 @@ def _make_provider(req: ChatRequest):
     return provider_cls(**kwargs)
 
 
+def _usage_labels(req: "ChatRequest", provider: Any) -> tuple[str, str]:
+    """(provider, model) names for the usage log. Never raises: a label problem must not stop a chat."""
+    try:
+        name, _, requested = _resolve_provider_choice(req)
+    except Exception:  # noqa: BLE001
+        name, requested = type(provider).__name__.removesuffix("Provider").lower() or "unknown", None
+    return str(name), str(getattr(provider, "_model", None) or requested or "default")
+
+
 def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
@@ -625,17 +670,28 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     # data-source-mapping block built from what's registered right now.
     resolved_system = req.system if req.system is not None else build_chat_system()
     context = ConversationContext(system=resolved_system)
-    for m in req.history:
+    for m in trim_history(req.history):
         if m.role == "user":
             context.add_user(m.content or "")
         elif m.role == "assistant":
             context.add_assistant(content=m.content)
     context.add_user(req.message)
 
-    tools = tool_specs_from_gateway(GATEWAY)
-    loop = AgentLoop(provider=provider, tool_executor=GATEWAY, tools=tools)
+    # Only the everyday tools go to the model by default; the rest it loads on request
+    # (see desktop_runtime/tool_groups.py), which keeps every model call small.
+    core_tools, tool_groups_ = split_tools(tool_specs_from_gateway(GATEWAY))
+    loop = AgentLoop(
+        provider=provider,
+        tool_executor=GATEWAY,
+        tools=core_tools,
+        tool_groups=tool_groups_,
+        max_iterations=MAX_AGENT_STEPS,
+        max_total_tokens=MAX_RUN_TOKENS,
+    )
 
     cancel = threading.Event()
+    run_id = uuid.uuid4().hex
+    provider_name, model_name = _usage_labels(req, provider)
 
     async def stream():
         # The agent loop blocks (model calls + tool runs), so it runs in a worker thread
@@ -651,9 +707,27 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         def emit(kind: str, data: dict[str, Any] | None) -> None:
             main_loop.call_soon_threadsafe(events.put_nowait, (kind, data))
 
+        def on_event(kind: str, data: dict[str, Any]) -> None:
+            if kind == "llm_usage":
+                try:
+                    USAGE.record(
+                        run_id=run_id,
+                        chat_id=req.chat_id,
+                        provider=provider_name,
+                        model=model_name,
+                        input_tokens=data.get("input_tokens", 0),
+                        output_tokens=data.get("output_tokens", 0),
+                        seconds=data.get("seconds", 0.0),
+                        waited_seconds=data.get("waited_seconds", 0.0),
+                        tool_calls=data.get("tool_calls", 0),
+                    )
+                except Exception:  # noqa: BLE001 - a usage log problem must never break a chat
+                    logger.warning("could not record usage", exc_info=True)
+            emit(kind, data)
+
         def work() -> None:
             try:
-                final = loop.run(context, should_cancel=cancel.is_set, on_event=emit)
+                final = loop.run(context, should_cancel=cancel.is_set, on_event=on_event)
                 emit("final", {"content": final.content})
             except AgentCancelled:
                 pass

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel
@@ -29,6 +30,24 @@ _RETRY_NOTE = (
     "Your previous tool call could not be parsed (invalid JSON arguments). "
     "Call the tool again with strictly valid JSON arguments; keep code strings short and escape newlines and quotes."
 )
+
+
+#: Name of the built-in tool the model calls to switch on a group of tools.
+LOAD_TOOLS = "load_tools"
+
+
+@dataclass
+class ToolGroup:
+    """A set of tools kept out of the prompt until the model asks for them.
+
+    Every model call re-sends the definition of every tool it may use, so a long tool list is a
+    fixed cost on each step. Only the core tools are sent by default; the model switches on a
+    group (for the rest of its run) with the `load_tools` tool, whose own description lists the
+    groups and what each is for.
+    """
+
+    description: str
+    tools: list[ToolSpec] = field(default_factory=list)
 
 
 class AgentLoopError(Exception):
@@ -70,6 +89,7 @@ class AgentLoop:
         max_transient_retries: int = 3,
         max_backoff_seconds: float = 30.0,
         sleep: Callable[[float], None] = time.sleep,
+        tool_groups: dict[str, ToolGroup] | None = None,
     ) -> None:
         # Cost guards: tool output goes back into the prompt on every later
         # call, so one huge result is paid for repeatedly; and a run that keeps
@@ -85,6 +105,8 @@ class AgentLoop:
         self._provider = provider
         self._tool_executor = tool_executor
         self._tools = tools
+        self._tool_groups = {n: g for n, g in (tool_groups or {}).items() if g.tools}
+        self._active_tools = self._start_tools()
         self._max_iterations = max_iterations
         self._max_tokens = max_tokens
         self._temperature = temperature
@@ -116,6 +138,7 @@ class AgentLoop:
                 on_event(kind, data)
 
         self.usage = Usage()
+        self._active_tools = self._start_tools()
 
         for _ in range(limit):
             check_cancel()
@@ -158,12 +181,47 @@ class AgentLoop:
             for tool_call in response.tool_calls:
                 check_cancel()
                 emit("tool_call", {"name": tool_call.name, "arguments": tool_call.arguments})
-                result = self._tool_executor.invoke(tool_call.name, tool_call.arguments)
-                content = self._truncate(self._result_to_content(result))
+                if tool_call.name == LOAD_TOOLS and self._tool_groups:
+                    content = self._load_tools(tool_call.arguments)
+                else:
+                    result = self._tool_executor.invoke(tool_call.name, tool_call.arguments)
+                    content = self._truncate(self._result_to_content(result))
                 context.add_tool_result(tool_call_id=tool_call.id, name=tool_call.name, content=content)
                 emit("tool_result", {"name": tool_call.name, "content": content})
 
         raise AgentLoopError(f"Exceeded max_iterations ({limit}) without a final answer.")
+
+    def _start_tools(self) -> list[ToolSpec] | None:
+        """The tools sent on the first model call: the core tools, plus `load_tools` if there are groups."""
+        if not self._tool_groups:
+            return self._tools
+        listing = "; ".join(f"{name}: {g.description}" for name, g in self._tool_groups.items())
+        meta = ToolSpec(
+            name=LOAD_TOOLS,
+            description=(
+                "Switch on more tools when the current ones are not enough. Groups - "
+                + listing
+                + ". Call it once per group; the tools are then available for the rest of this run."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {"group": {"type": "string", "enum": list(self._tool_groups)}},
+                "required": ["group"],
+            },
+        )
+        return [*(self._tools or []), meta]
+
+    def _load_tools(self, arguments: dict[str, Any]) -> str:
+        name = str((arguments or {}).get("group", ""))
+        group = self._tool_groups.get(name)
+        if group is None:
+            return f"ERROR: unknown tool group {name!r}. Available: {', '.join(self._tool_groups)}."
+        have = {t.name for t in self._active_tools or []}
+        added = [t for t in group.tools if t.name not in have]
+        self._active_tools = [*(self._active_tools or []), *added]
+        if not added:
+            return f"Group {name!r} was already loaded."
+        return f"Loaded {name!r}: " + ", ".join(t.name for t in added) + ". You can call them now."
 
     def _truncate(self, content: str) -> str:
         limit = self._max_tool_result_chars
@@ -182,7 +240,7 @@ class AgentLoop:
         on_event: Callable[[str, dict[str, Any]], None] | None,
     ) -> LLMResponse:
         kwargs: dict[str, Any] = {
-            "tools": self._tools,
+            "tools": self._active_tools,
             "system": context.system,
             "max_tokens": self._max_tokens,
             "temperature": self._temperature,
