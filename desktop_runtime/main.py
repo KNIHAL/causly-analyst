@@ -638,6 +638,15 @@ def _make_provider(req: ChatRequest):
     return provider_cls(**kwargs)
 
 
+def _usage_labels(req: "ChatRequest", provider: Any) -> tuple[str, str]:
+    """(provider, model) names for the usage log. Never raises: a label problem must not stop a chat."""
+    try:
+        name, _, requested = _resolve_provider_choice(req)
+    except Exception:  # noqa: BLE001
+        name, requested = type(provider).__name__.removesuffix("Provider").lower() or "unknown", None
+    return str(name), str(getattr(provider, "_model", None) or requested or "default")
+
+
 def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
@@ -682,8 +691,7 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
 
     cancel = threading.Event()
     run_id = uuid.uuid4().hex
-    provider_name, _, requested_model = _resolve_provider_choice(req)
-    model_name = str(getattr(provider, "_model", None) or requested_model or "default")
+    provider_name, model_name = _usage_labels(req, provider)
 
     async def stream():
         # The agent loop blocks (model calls + tool runs), so it runs in a worker thread
