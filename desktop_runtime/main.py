@@ -361,7 +361,7 @@ BASE_SYSTEM = (
 # Limits on one agent run and on the history sent with it. Every model call re-sends the
 # history and the tool results so far, so a run that wanders (or a very long chat) costs more
 # on each step. These are generous for normal questions and stop the runaway cases.
-MAX_AGENT_STEPS = 8  # model calls in one run
+MAX_AGENT_STEPS = 12  # model calls in one run (the hardest benchmark question needs 9-10)
 MAX_RUN_TOKENS = 100_000  # input + output tokens in one run
 MAX_HISTORY_MESSAGES = 20  # most recent chat messages sent along (10 exchanges)
 
