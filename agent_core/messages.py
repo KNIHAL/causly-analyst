@@ -25,6 +25,11 @@ class ToolCallRequest(BaseModel):
     id: str = Field(description="Provider-assigned call id, echoed back in the tool result message.")
     name: str = Field(description="Tool name, matching a ToolContract.name in the Tool Gateway.")
     arguments: dict[str, Any] = Field(description="Parsed arguments for the tool call.")
+    provider_state: dict[str, Any] | None = Field(
+        default=None,
+        description="Opaque data a provider needs echoed back with this call in later turns "
+        "(for example Gemini's thought_signature). Only that provider's adapter reads it.",
+    )
 
 
 class Message(BaseModel):

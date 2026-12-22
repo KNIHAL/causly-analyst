@@ -160,3 +160,80 @@ def test_complete_wraps_response_parsing_failure_in_llm_provider_error():
 
     with pytest.raises(LLMProviderError):
         provider.complete([Message(role=Role.USER, content="hi")])
+
+
+# ---------------------------------------------------------------------------
+# Found by running against the real Gemini API (mocks never showed these)
+# ---------------------------------------------------------------------------
+
+def test_tool_schema_is_sent_as_raw_json_schema():
+    # `parameters` only understands Gemini's own Schema subset and the API answers 400 to keys such
+    # as additionalProperties (pydantic emits it for dict arguments like execute_code's `datasets`).
+    schema = {
+        "type": "object",
+        "properties": {"datasets": {"type": "object", "additionalProperties": {"type": "string"}}},
+    }
+    decl = _to_gemini_tools([ToolSpec(name="t", description="d", parameters=schema)])[0].function_declarations[0]
+    assert decl.parameters_json_schema == schema
+    assert decl.parameters is None
+
+
+def test_thought_signature_is_kept_and_sent_back_with_the_function_call():
+    # Gemini 3 models answer 400 "missing a thought_signature" if a function call comes back without it.
+    part = gtypes.Part(
+        function_call=gtypes.FunctionCall(name="echo", args={"text": "hi"}), thought_signature=b"sig-123"
+    )
+    call = _from_gemini_response(_make_response(parts=[part])).tool_calls[0]
+    assert call.provider_state == {"thought_signature": b"sig-123"}
+
+    contents = _to_gemini_contents([Message(role=Role.ASSISTANT, tool_calls=[call])])
+    sent = contents[0].parts[0]
+    assert sent.function_call.name == "echo" and sent.function_call.args == {"text": "hi"}
+    assert sent.thought_signature == b"sig-123"
+
+
+def test_function_call_without_a_signature_has_no_provider_state():
+    call = _from_gemini_response(
+        _make_response(parts=[gtypes.Part.from_function_call(name="echo", args={})])
+    ).tool_calls[0]
+    assert call.provider_state is None
+    sent = _to_gemini_contents([Message(role=Role.ASSISTANT, tool_calls=[call])])[0].parts[0]
+    assert sent.thought_signature is None
+
+
+def test_thinking_tokens_count_as_output_tokens():
+    resp = gtypes.GenerateContentResponse(
+        candidates=[gtypes.Candidate(content=gtypes.Content(role="model", parts=[gtypes.Part.from_text(text="x")]),
+                                     finish_reason="STOP")],
+        usage_metadata=gtypes.GenerateContentResponseUsageMetadata(
+            prompt_token_count=16, candidates_token_count=3, thoughts_token_count=170
+        ),
+    )
+    assert _from_gemini_response(resp).usage.output_tokens == 173
+
+
+def test_default_model_is_one_that_exists():
+    from agent_core.providers.gemini import DEFAULT_MODEL
+
+    assert DEFAULT_MODEL == "gemini-3.5-flash-lite"
+    assert GeminiProvider(client=MagicMock())._model == DEFAULT_MODEL
+
+
+def test_gemini_3_models_are_asked_to_think_at_the_lowest_level_and_others_are_left_alone():
+    from agent_core.providers.gemini import _thinking_config
+
+    assert _thinking_config("gemini-3.8-flash").thinking_level == gtypes.ThinkingLevel.LOW
+    assert _thinking_config("gemini-3.5-flash-lite").thinking_level == gtypes.ThinkingLevel.LOW
+    assert _thinking_config("gemini-2.5-pro") is None
+    assert _thinking_config("gemini-flash-latest") is None
+
+
+def test_complete_sends_the_thinking_config_for_gemini_3():
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = _make_response(parts=[gtypes.Part.from_text(text="ok")])
+    GeminiProvider(client=mock_client, model="gemini-3.5-flash-lite").complete(
+        [Message(role=Role.USER, content="hi")]
+    )
+    config = mock_client.models.generate_content.call_args.kwargs["config"]
+    assert config.thinking_config.thinking_level == gtypes.ThinkingLevel.LOW
+

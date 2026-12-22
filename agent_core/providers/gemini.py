@@ -23,6 +23,19 @@ _FINISH_REASON_MAP = {
 }
 
 
+# gemini-2.0-flash is retired and gemini-2.5-flash is closed to new API users. This one is fast and
+# answers without hidden "thinking"; callers can pass any other model name.
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
+
+def _thinking_config(model: str) -> gtypes.ThinkingConfig | None:
+    """Gemini 3 models think before answering, which on agent turns costs seconds and tokens.
+    Ask for the lowest level; other models are left at their own default."""
+    if model.lower().startswith("gemini-3"):
+        return gtypes.ThinkingConfig(thinking_level="LOW")
+    return None
+
+
 def _to_gemini_contents(messages: list[Message]) -> list[gtypes.Content]:
     """Convert provider-agnostic messages into Gemini `Content` objects.
 
@@ -44,7 +57,12 @@ def _to_gemini_contents(messages: list[Message]) -> list[gtypes.Content]:
         elif msg.role == Role.ASSISTANT:
             if msg.tool_calls:
                 parts = [
-                    gtypes.Part.from_function_call(name=tc.name, args=tc.arguments)
+                    # Gemini 3 models reject a function call that comes back without the
+                    # thought_signature they attached to it, so it is carried in provider_state.
+                    gtypes.Part(
+                        function_call=gtypes.FunctionCall(name=tc.name, args=tc.arguments),
+                        thought_signature=(tc.provider_state or {}).get("thought_signature"),
+                    )
                     for tc in msg.tool_calls
                 ]
             else:
@@ -62,11 +80,16 @@ def _to_gemini_contents(messages: list[Message]) -> list[gtypes.Content]:
     return contents
 
 
+# `parameters_json_schema` takes the tool's JSON schema as is. The older `parameters` field only
+# understands Gemini's own Schema subset and rejects keys such as additionalProperties (which
+# pydantic emits for dict arguments like execute_code's `datasets`) with a 400.
 def _to_gemini_tools(tools: list[ToolSpec] | None) -> list[gtypes.Tool] | None:
     if not tools:
         return None
     declarations = [
-        gtypes.FunctionDeclaration(name=t.name, description=t.description, parameters=t.parameters)
+        gtypes.FunctionDeclaration(
+            name=t.name, description=t.description, parameters_json_schema=t.parameters
+        )
         for t in tools
     ]
     return [gtypes.Tool(function_declarations=declarations)]
@@ -80,7 +103,15 @@ def _from_gemini_response(response: Any) -> LLMResponse:
     for i, part in enumerate(candidate.content.parts or []):
         fc = getattr(part, "function_call", None)
         if fc is not None:
-            tool_calls.append(ToolCallRequest(id=f"call_{i}", name=fc.name, arguments=dict(fc.args or {})))
+            signature = getattr(part, "thought_signature", None)
+            tool_calls.append(
+                ToolCallRequest(
+                    id=f"call_{i}",
+                    name=fc.name,
+                    arguments=dict(fc.args or {}),
+                    provider_state={"thought_signature": signature} if signature else None,
+                )
+            )
         elif getattr(part, "text", None):
             text_parts.append(part.text)
 
@@ -95,7 +126,9 @@ def _from_gemini_response(response: Any) -> LLMResponse:
     usage_meta = getattr(response, "usage_metadata", None)
     usage = Usage(
         input_tokens=getattr(usage_meta, "prompt_token_count", 0) or 0,
-        output_tokens=getattr(usage_meta, "candidates_token_count", 0) or 0,
+        # Hidden thinking tokens are billed (and rate-limited) as output, so they are counted too.
+        output_tokens=(getattr(usage_meta, "candidates_token_count", 0) or 0)
+        + (getattr(usage_meta, "thoughts_token_count", 0) or 0),
     )
 
     return LLMResponse(
@@ -155,11 +188,22 @@ class GeminiProvider(LLMProvider):
     def __init__(
         self,
         api_key: str | None = None,
-        model: str = "gemini-2.0-flash",
+        model: str = DEFAULT_MODEL,
         client: genai.Client | None = None,
     ) -> None:
         self._model = model
         self._client = client or genai.Client(api_key=api_key)
+
+    def _config(
+        self, system: str | None, max_tokens: int, temperature: float, tools: list[ToolSpec] | None
+    ) -> gtypes.GenerateContentConfig:
+        return gtypes.GenerateContentConfig(
+            system_instruction=system,
+            max_output_tokens=max_tokens,
+            temperature=temperature,
+            tools=_to_gemini_tools(tools),
+            thinking_config=_thinking_config(self._model),
+        )
 
     def complete(
         self,
@@ -172,12 +216,7 @@ class GeminiProvider(LLMProvider):
     ) -> LLMResponse:
         try:
             contents = _to_gemini_contents(messages)
-            config = gtypes.GenerateContentConfig(
-                system_instruction=system,
-                max_output_tokens=max_tokens,
-                temperature=temperature,
-                tools=_to_gemini_tools(tools),
-            )
+            config = self._config(system, max_tokens, temperature, tools)
             response = self._client.models.generate_content(
                 model=self._model, contents=contents, config=config
             )
@@ -203,12 +242,7 @@ class GeminiProvider(LLMProvider):
     ) -> LLMResponse:
         try:
             contents = _to_gemini_contents(messages)
-            config = gtypes.GenerateContentConfig(
-                system_instruction=system,
-                max_output_tokens=max_tokens,
-                temperature=temperature,
-                tools=_to_gemini_tools(tools),
-            )
+            config = self._config(system, max_tokens, temperature, tools)
             stream = self._client.models.generate_content_stream(
                 model=self._model, contents=contents, config=config
             )
