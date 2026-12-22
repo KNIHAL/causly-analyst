@@ -355,7 +355,9 @@ BASE_SYSTEM = (
     "compare_segments and generate_chart instead of retyping data. In execute_code assign the final "
     "answer to `result`; a DataFrame result comes back as a new dataset_id. Never read files yourself "
     "(no pd.read_csv): a loaded dataset is already `df`. For a question with several parts, compute every "
-    "part in one execute_code call instead of one call per part. Answer concisely with the exact numbers."
+    "part in one execute_code call instead of one call per part. The loadable sources and tables are "
+    "listed below: call fetch_dataset on them directly, and only search the catalog for something that is "
+    "not listed. Answer concisely with the exact numbers."
 )
 
 # Limits on one agent run and on the history sent with it. Every model call re-sends the

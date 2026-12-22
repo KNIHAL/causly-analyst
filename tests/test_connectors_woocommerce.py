@@ -37,7 +37,9 @@ def test_test_connection_false_on_401(mock_get, connector):
 
 
 def test_list_entities_returns_known_resources(connector):
-    assert connector.list_entities() == ["coupons", "customers", "orders", "products", "refunds"]
+    assert connector.list_entities() == [
+        "coupons", "customers", "order_items", "orders", "products", "refunds",
+    ]
 
 
 def test_get_schema_unknown_entity_raises(connector):
@@ -81,3 +83,60 @@ def test_fetch_applies_limit_and_columns(mock_get, connector):
     df = connector.fetch("products", columns=["name"], limit=1)
     assert list(df.columns) == ["name"]
     assert len(df) == 1
+
+
+@patch("connectors.woocommerce_connector.requests.get")
+def test_test_connection_false_when_site_answers_html(mock_get, connector):
+    # A non-WooCommerce site (or one without pretty permalinks) answers 200 with HTML.
+    resp = _resp(200)
+    resp.json.side_effect = ValueError("not json")
+    mock_get.return_value = resp
+    assert connector.test_connection() is False
+
+
+@patch("connectors.woocommerce_connector.requests.get")
+def test_fetch_raises_clear_error_on_html(mock_get, connector):
+    resp = _resp(200)
+    resp.json.side_effect = ValueError("not json")
+    mock_get.return_value = resp
+    with pytest.raises(ValueError, match="did not answer with WooCommerce data"):
+        connector.fetch("orders")
+
+
+@patch("connectors.woocommerce_connector.requests.get")
+def test_fetch_flattens_nested_values(mock_get, connector):
+    mock_get.return_value = _resp(200, [{
+        "id": 1,
+        "billing": {"first_name": "Ann", "city": "Pune"},
+        "line_items": [{"name": "Mug", "quantity": 2}],
+        "meta_data": [{"key": "x"}],
+        "_links": {"self": [{"href": "u"}]},
+    }])
+    df = connector.fetch("orders")
+    assert {"billing_first_name", "billing_city"} <= set(df.columns)
+    assert "_links" not in df.columns and "meta_data" not in df.columns
+    assert isinstance(df.loc[0, "line_items"], str)  # JSON string, not a list cell
+
+
+@patch("connectors.woocommerce_connector.requests.get")
+def test_order_items_one_row_per_line_item(mock_get, connector):
+    mock_get.return_value = _resp(200, [
+        {"id": 10, "status": "completed", "date_created": "2026-01-01", "customer_id": 3, "currency": "USD",
+         "line_items": [
+             {"id": 1, "product_id": 5, "name": "Mug", "quantity": 2, "total": "25.00"},
+             {"id": 2, "product_id": 6, "name": "Shirt", "quantity": 1, "total": "25.00"},
+         ]},
+        {"id": 11, "status": "cancelled", "line_items": []},
+    ])
+    df = connector.fetch("order_items")
+    assert len(df) == 2
+    assert list(df["name"]) == ["Mug", "Shirt"]
+    assert set(df["order_id"]) == {10}
+    assert set(df["order_status"]) == {"completed"}
+
+
+@patch("connectors.woocommerce_connector.requests.get")
+def test_empty_entity_gives_empty_frame_and_schema(mock_get, connector):
+    mock_get.return_value = _resp(200, [])
+    assert connector.fetch("coupons").empty
+    assert connector.get_schema("coupons") == {"fields": [], "field_types": {}}
