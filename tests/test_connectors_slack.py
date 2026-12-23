@@ -47,7 +47,9 @@ def test_get_schema_returns_fixed_message_fields(mock_get, connector):
         {"ok": True, "channels": [{"id": "C1", "name": "general"}], "response_metadata": {}}
     )
     schema = connector.get_schema("general")
-    assert schema["fields"] == ["ts", "user", "text", "type"]
+    assert schema["fields"] == [
+        "ts", "datetime", "user", "user_name", "text", "type", "subtype", "thread_ts", "reply_count",
+    ]
 
 
 @patch("connectors.slack_connector.requests.get")
@@ -84,7 +86,8 @@ def test_fetch_accepts_raw_channel_id_without_lookup():
             {"ok": True, "messages": [{"ts": "1.1", "user": "U1", "text": "hi", "type": "message"}], "has_more": False}
         )
         df = connector.fetch("C0ABCDEF12")
-        assert mock_get.call_count == 1  # no conversations.list lookup needed
+        urls = [c.args[0] for c in mock_get.call_args_list]
+        assert not any("conversations.list" in u for u in urls)  # no channel lookup needed
         assert len(df) == 1
 
 
@@ -107,3 +110,81 @@ def test_fetch_applies_filters_and_columns(mock_get, connector):
     assert list(df.columns) == ["user", "text"]
     assert len(df) == 1
     assert df.iloc[0]["text"] == "hey"
+
+
+def _channels(*chans):
+    return _resp({"ok": True, "channels": list(chans), "response_metadata": {}})
+
+
+def _history(messages):
+    return _resp({"ok": True, "messages": messages, "has_more": False})
+
+
+def _users(*members):
+    return _resp({"ok": True, "members": list(members), "response_metadata": {}})
+
+
+@patch("connectors.slack_connector.requests.get")
+def test_list_entities_only_offers_channels_the_bot_is_in(mock_get, connector):
+    mock_get.return_value = _channels(
+        {"id": "C1", "name": "joined", "is_member": True},
+        {"id": "C2", "name": "not-joined", "is_member": False},
+    )
+    assert connector.list_entities() == ["joined"]
+
+
+@patch("connectors.slack_connector.requests.get")
+def test_fetch_adds_datetime_and_user_name(mock_get, connector):
+    mock_get.side_effect = [
+        _channels({"id": "C1", "name": "general"}),
+        _history([{"ts": "1798007506.955949", "user": "U1", "text": "hi", "type": "message",
+                   "thread_ts": "1798007506.955949", "reply_count": 2}]),
+        _users({"id": "U1", "name": "asha", "real_name": "Asha K", "profile": {"display_name": ""}}),
+    ]
+    df = connector.fetch("general")
+    assert df.loc[0, "user_name"] == "Asha K"
+    assert df.loc[0, "datetime"].year == 2026
+    assert df.loc[0, "reply_count"] == 2
+
+
+@patch("connectors.slack_connector.requests.get")
+def test_fetch_still_works_without_users_scope(mock_get, connector):
+    mock_get.side_effect = [
+        _channels({"id": "C1", "name": "general"}),
+        _history([{"ts": "1.1", "user": "U1", "text": "hi", "type": "message"}]),
+        _resp({"ok": False, "error": "missing_scope"}),
+    ]
+    df = connector.fetch("general")
+    assert len(df) == 1
+    assert df.loc[0, "user"] == "U1"
+    assert df["user_name"].isna().all()
+
+
+@patch("connectors.slack_connector.requests.get")
+def test_not_in_channel_gives_an_invite_hint(mock_get, connector):
+    mock_get.side_effect = [
+        _channels({"id": "C1", "name": "secret"}),
+        _resp({"ok": False, "error": "not_in_channel"}),
+    ]
+    with pytest.raises(EntityNotFoundError, match="Invite it"):
+        connector.fetch("secret")
+
+
+@patch("connectors.slack_connector.time.sleep")
+@patch("connectors.slack_connector.requests.get")
+def test_rate_limit_waits_and_retries(mock_get, mock_sleep, connector):
+    limited = _resp({})
+    limited.status_code = 429
+    limited.headers = {"Retry-After": "3"}
+    ok = _resp({"ok": True, "channels": [{"id": "C1", "name": "general"}], "response_metadata": {}})
+    ok.status_code = 200
+    mock_get.side_effect = [limited, ok]
+    assert connector.list_entities() == ["general"]
+    mock_sleep.assert_called_once_with(3.0)
+
+
+@patch("connectors.slack_connector.requests.get")
+def test_empty_channel_gives_empty_frame_with_columns(mock_get, connector):
+    mock_get.side_effect = [_channels({"id": "C1", "name": "quiet"}), _history([])]
+    df = connector.fetch("quiet")
+    assert df.empty and "datetime" in df.columns
