@@ -103,6 +103,19 @@ def _write(path: str, data: dict) -> None:
         json.dump(data, f, default=str)
 
 
+def _name_hint(error: Exception, frames: dict) -> str:
+    """After a NameError, say which variables really exist. Models otherwise keep inventing
+    names (df_<id>, datasets...) and burn a step on each guess."""
+    if not isinstance(error, NameError):
+        return ""
+    if not frames:
+        return " No dataset is loaded in this call: pass dataset_id (as `df`) or datasets={'name': id}."
+    return (
+        f" Loaded dataset variables: {', '.join(sorted(frames))} "
+        "(also available as datasets['name']). Use exactly these names."
+    )
+
+
 def main() -> None:
     request_path, result_path = sys.argv[1], sys.argv[2]
     with open(request_path, "r", encoding="utf-8") as f:
@@ -131,6 +144,8 @@ def main() -> None:
         for name, path in (request.get("data_files") or {}).items():
             frames[name] = pd.read_parquet(path) if str(path).endswith(".parquet") else pd.read_csv(path)
         exec_globals.update(frames)
+        # Models write `datasets['orders']` (it is the name of the tool argument), so make that work too.
+        exec_globals["datasets"] = dict(frames)
         if "duckdb" in code:
             _lock_duckdb(frames)
 
@@ -149,7 +164,7 @@ def main() -> None:
             result["result"] = _serialize(value)
     except Exception as e:  # noqa: BLE001 - worker boundary, must not crash unreported
         result["error_type"] = "EXECUTION_ERROR"
-        result["error_message"] = str(e)
+        result["error_message"] = str(e) + _name_hint(e, frames)
     finally:
         sys.stdout = old_stdout
         result["stdout"] = stdout_capture.getvalue()
