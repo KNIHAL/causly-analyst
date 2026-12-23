@@ -60,6 +60,12 @@ class Field:
         }
 
 
+# Connectors that are only tested against mocked APIs because no live account was available
+# (Stripe does not open to Indian accounts, no billing on the GCP account, no Snowflake or
+# Teams tenant). They are offered, but marked beta in the app.
+BETA_TYPES = frozenset({"stripe", "bigquery", "snowflake", "teams"})
+
+
 @dataclass(frozen=True)
 class ConnectionType:
     id: str  # equals the connector's `name`
@@ -74,6 +80,7 @@ class ConnectionType:
             "id": self.id,
             "label": self.label,
             "description": self.description,
+            "beta": self.id in BETA_TYPES,
             "fields": [f.to_dict() for f in self.fields],
         }
 

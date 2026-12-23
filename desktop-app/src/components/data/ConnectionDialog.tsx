@@ -156,7 +156,9 @@ export default function ConnectionDialog({
             </button>
           )}
           <div className="min-w-0 flex-1 text-sm font-medium text-text-primary">
-            {type ? (editing ? `Edit ${type.label}` : `Connect ${type.label}`) : "Add a connection"}
+            {type
+                    ? `${editing ? "Edit" : "Connect"} ${type.label}${type.beta ? " (beta)" : ""}`
+                    : "Add a connection"}
           </div>
           <button
             onClick={onClose}
@@ -199,7 +201,14 @@ export default function ConnectionDialog({
                   }}
                   className="rounded-xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:border-accent hover:bg-surface-hover focus-visible:border-accent focus-visible:outline-none"
                 >
-                  <div className="text-sm font-medium text-text-primary">{t.label}</div>
+                  <div className="flex items-center gap-2 text-sm font-medium text-text-primary">
+                    {t.label}
+                    {t.beta && (
+                      <span className="rounded-full border border-border px-1.5 py-px text-[10px] font-normal uppercase tracking-wide text-text-muted">
+                        Beta
+                      </span>
+                    )}
+                  </div>
                   <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-text-muted">
                     {t.description}
                   </div>
