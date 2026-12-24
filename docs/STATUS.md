@@ -57,20 +57,18 @@ Current active module: desktop-app (testing and release)
 - Decide for V1: the three enterprise-hardening gaps deferred on 2026-09-23 (large-data safeguards, row/column access control, concurrent investigations). Write the answer in README "Not in V1" or build them
 - Decide and document privacy: what leaves the machine (README says keys and data stay local; the model provider gets schemas and small results) and whether the app or website collects any telemetry or analytics
 
-# Missing project files (write these)
-- SECURITY.md: how to report a vulnerability (the app runs model-written code, so this matters)
-- CONTRIBUTING.md and CODE_OF_CONDUCT.md
-- CHANGELOG.md or release-notes habit
-- .github issue templates (bug, feature, connector report) and a pull request template (title and what/why)
+# Project files and docs
+- Done: SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SUPPORT.md, CHANGELOG.md, issue and PR templates
+- Done (2026-12-24): connector setup guide (docs/guides/connector-setup)
 - pandasbench: no spec, tasks or progress folder yet; define it or drop it
-- Docs pages still to write: Data page and Connections walkthrough, Artifacts, troubleshooting, known limitations
+- Docs pages still to write: Artifacts, troubleshooting, known limitations; re-check every page against the real UI after the installer test
 
 # Open questions (not decided)
 - Web or self-hosted mode: the desktop UI is a static export that talks to a local runtime on 127.0.0.1 (single-user, all permissions granted on purpose). A hosted UI cannot run the runtime on Vercel. A self-hosted server mode would need a configurable runtime URL, real login and per-user data, a container-grade sandbox, and secrets without the OS credential store. Not in V1 (README). Decide after launch.
 - Brand mark (dot leading to a ring, vermilion) is a first version used on the website; desktop app icons are still the default ones. Approve, then run `npx tauri icon` with the SVG.
 
 # Remaining (later)
-- Live check of the connectors against real accounts (14 of 17 are mock-only; Stripe: no Indian signup; BigQuery: billing deleted)
+- Live check of the 7 Beta connectors (Stripe: no Indian signup; BigQuery: billing deleted; Snowflake and Teams: no account; GA4: Google refused the service account on the property; Salesforce and QuickBooks: not set up yet) and of Shopify orders
 - A stale runtime from an older version can still hold port 8765 (it has no parent watch); closing it fixes it
 - Content-Security-Policy for the Tauri webview (csp is null)
 - Code signing, auto-update, macOS/Linux builds

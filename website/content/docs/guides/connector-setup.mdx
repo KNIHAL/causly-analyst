@@ -1,0 +1,116 @@
+---
+title: Connector setup
+description: Where to find the credentials for each data source, and the permissions to give them.
+---
+
+Add any of these on the Data page, under Connections. Credentials are encrypted on your machine. For every source, prefer a **read-only** key or user: Causly Analyst only reads.
+
+Sources marked **Beta** have only been tested against simulated responses. The steps for them follow each provider's documentation and may need adjusting.
+
+## Databases
+
+### PostgreSQL and MySQL
+
+Paste a SQLAlchemy connection string.
+
+```text
+postgresql+psycopg2://user:password@host:5432/dbname
+mysql+pymysql://user:password@host:3306/dbname
+```
+
+Create a user that only has `SELECT` on the tables you want to analyse. PostgreSQL also takes a schema (default `public`). Every table in it becomes a table you can ask about.
+
+### Snowflake (Beta)
+
+Account identifier (for example `xy12345.eu-west-1`), user, password, warehouse and database. Schema defaults to `PUBLIC`; a role is optional. Use a role with read access only.
+
+### BigQuery (Beta)
+
+Create a service account in Google Cloud, give it **BigQuery Data Viewer** and **BigQuery Job User**, download its JSON key, and enter the path to that file, the project ID and the dataset ID.
+
+## Shops and payments
+
+### Shopify
+
+Shopify's current Dev Dashboard does not hand out permanent tokens, so the app exchanges a Client ID and Client secret for a token that it refreshes itself.
+
+1. In the Shopify Dev Dashboard, create an app and add the scopes `read_products`, `read_orders` and `read_customers`.
+2. Open the app's **Settings**, then **Access requests**, then **Protected customer data access**, and enable it. Without this Shopify answers 403 for orders and customers.
+3. Release a version and install the app on your store.
+4. Copy the **Client ID** and **Client secret** from Settings. Enter the shop name (the part before `.myshopify.com`) with them.
+
+An older custom app with an Admin API token (`shpat_...`) also works: enter it in the access token field instead.
+
+You get products, product variants, orders, order items (one row per order line), customers and collections. Orders are only tested against simulated responses so far.
+
+### WooCommerce
+
+1. In WordPress open **WooCommerce, Settings, Advanced, REST API** and add a key with **Read** permission.
+2. Copy the consumer key and consumer secret and enter them with your site URL (for example `https://shop.example.com`).
+
+If the connection test fails, check **Settings, Permalinks**: "Plain" permalinks disable the REST API. Pick any other option.
+
+### Stripe (Beta)
+
+Create a **restricted key** in the Stripe dashboard with read access only, and paste it as the secret key.
+
+## CRM and finance
+
+### HubSpot
+
+Create a **Private App** (Settings, Integrations, Private Apps) with the scopes `crm.objects.contacts.read`, `crm.objects.companies.read` and `crm.objects.deals.read`, then paste its access token. Deal stages come back as HubSpot's internal stage IDs.
+
+### Salesforce (Beta)
+
+Needs a username, password, security token, and a Connected App's Client ID and secret. The connector signs in with the username-password flow, which Salesforce disables by default in newer orgs, so an admin may need to allow it. Use `https://test.salesforce.com` as the login URL for a sandbox.
+
+### QuickBooks (Beta)
+
+An OAuth access token and the company's realm ID, with the environment set to sandbox or production. QuickBooks access tokens expire after about an hour, so this suits a quick look, not a long-lived connection.
+
+## Analytics
+
+### Mixpanel
+
+1. In Mixpanel open **Organization settings, Service Accounts** and create one with a read-only role.
+2. Enter its username and secret, the project ID, and the **region** shown under **Project Settings, Overview, Data Residency** (US, EU or India). A project in the wrong region fails with a message that names the region.
+
+Events come back as one row per event with a `datetime` column. On Mixpanel's free plan the event list is read from the export API instead.
+
+### Google Analytics 4 (Beta)
+
+1. Create a service account in Google Cloud and enable the **Analytics Data API**.
+2. Add the service account's email as a **Viewer** on your GA4 property, and enter the JSON key path and the property ID.
+
+One tester's Google account refused to accept the service account email in the property access screen, so this connector is the least verified of the Google ones.
+
+## Team tools and files
+
+### Slack
+
+1. Create a Slack app and add the bot scopes `channels:history` and `channels:read`. Add `groups:history` and `groups:read` for private channels, and `users:read` to get user names instead of IDs.
+2. Install it to your workspace and copy the **Bot User OAuth Token** (starts with `xoxb-`).
+3. **Invite the bot to each channel** you want to analyse (`/invite @yourbot`). Only channels the bot is a member of are listed.
+
+### Notion
+
+1. Create an internal integration at notion.so/profile/integrations and copy its secret.
+2. In Notion, open each database, choose the **...** menu, then **Connections**, and add your integration. Only databases shared this way are visible.
+
+Databases are listed by title.
+
+### Google Drive
+
+1. In Google Cloud, enable the **Google Drive API**, create a service account and download its JSON key.
+2. Share a Drive folder with the service account's email address (Viewer is enough).
+3. Enter the key path and the folder ID, which is the last part of the folder's URL.
+
+Google Sheets and CSV files inside that folder are listed by file name.
+
+### Microsoft Teams (Beta)
+
+Register an app in Microsoft Entra ID, grant it the Microsoft Graph read permissions for teams and channel messages, and enter the tenant ID, client ID and a client secret.
+
+## Files
+
+CSV and Excel files need no setup: put them in your data folder or upload them on the Data page.
