@@ -63,7 +63,7 @@ class Field:
 # Connectors that are only tested against mocked APIs because no live account was available
 # (Stripe does not open to Indian accounts, no billing on the GCP account, no Snowflake or
 # Teams tenant). They are offered, but marked beta in the app.
-BETA_TYPES = frozenset({"stripe", "bigquery", "snowflake", "teams", "ga4"})
+BETA_TYPES = frozenset({"stripe", "bigquery", "snowflake", "teams", "ga4", "salesforce", "quickbooks"})
 
 
 @dataclass(frozen=True)

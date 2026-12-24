@@ -345,4 +345,4 @@ def test_api_failed_connection_is_400_with_a_message(api):
 def test_unverified_connectors_are_marked_beta():
     body = TestClient(main.app).get("/connections/types").json()
     beta = {t["id"] for t in body["types"] if t["beta"]}
-    assert beta == {"stripe", "bigquery", "snowflake", "teams", "ga4"}
+    assert beta == {"stripe", "bigquery", "snowflake", "teams", "ga4", "salesforce", "quickbooks"}

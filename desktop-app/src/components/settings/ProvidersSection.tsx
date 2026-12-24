@@ -11,7 +11,7 @@ import {
 } from "@/lib/settingsApi";
 
 const PROVIDER_OPTIONS = [
-  { value: "claude", label: "Claude (Anthropic)", defaultModel: "claude-sonnet-4-6" },
+  { value: "claude", label: "Claude (Anthropic) - Beta", defaultModel: "claude-sonnet-4-6" },
   { value: "gemini", label: "Gemini (Google)", defaultModel: "gemini-3.5-flash-lite" },
   { value: "groq", label: "Groq", defaultModel: "openai/gpt-oss-120b" },
 ];
