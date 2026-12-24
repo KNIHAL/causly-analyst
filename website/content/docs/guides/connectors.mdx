@@ -14,11 +14,22 @@ CSV, Excel, PostgreSQL, MySQL, Snowflake, BigQuery, Google Analytics 4, Mixpanel
 
 ## How well tested is each one?
 
-<Callout type="warn" title="Some connectors are not verified on live accounts">
-  CSV and PostgreSQL are tested against real data. Most of the other connectors have only been
-  tested against mocked APIs, and still need checks with live accounts. If one misbehaves with your
-  account, please [open an issue](https://github.com/KNIHAL/causly-analyst/issues).
+Each connector below was either run against a real account or database (live), or only against
+simulated API responses (beta). Beta connectors show a Beta badge in the app.
+
+| Status | Sources |
+| --- | --- |
+| Live-tested | CSV, Excel, PostgreSQL, MySQL, WooCommerce, Notion, Slack, HubSpot, Mixpanel, Google Drive, Shopify |
+| Beta (simulated tests only) | Stripe, BigQuery, Snowflake, Microsoft Teams, Google Analytics 4, Salesforce, QuickBooks |
+
+<Callout type="warn" title="Shopify orders are not live-tested yet">
+  Shopify products, variants, customers and collections were checked on a real dev store. Orders
+  only against simulated responses, because the test store had none. Shopify also needs "Protected
+  customer data access" enabled on your app before it will return orders and customers.
 </Callout>
+
+If a connector misbehaves with your account, please
+[open an issue](https://github.com/KNIHAL/causly-analyst/issues).
 
 Old Excel files (`.xls`) need the `xlrd` package, which is not installed by default.
 

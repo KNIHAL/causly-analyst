@@ -1,4 +1,4 @@
-last updated: 2026-12-09
+last updated: 2026-12-24
 
 Current active module: desktop-app (testing and release)
 
@@ -9,7 +9,7 @@ Current active module: desktop-app (testing and release)
 - tool-gateway -- done
 - execution-backend -- done
 - data-catalog -- done
-- connectors -- done (17 connectors; 14 verified on mocks only, see Remaining)
+- connectors -- done (17 connectors; 11 live-tested: CSV, Excel, PostgreSQL, MySQL, WooCommerce, Notion, Slack, HubSpot, Mixpanel, Google Drive, Shopify (orders mock only); 7 marked Beta, mocks only: Stripe, BigQuery, Snowflake, Teams, GA4, Salesforce, QuickBooks)
 - investigation-engine -- done
 - artifacts-visualization -- done (charts, exports and reports are saved as artifacts automatically)
 - settings -- done (providers, system prompt, data-source mapping, saved connections, secrets encrypted at rest)
@@ -23,7 +23,9 @@ Current active module: desktop-app (testing and release)
 
 # Verified
 - CI is green on main-bound PR #36 (2026-12-09): backend tests on windows-latest with Python 3.12, frontend `npm ci`, tsc, eslint and `next build` on ubuntu-latest
-- Backend: 798 tests pass, 16 skipped (2026-12-07, .venv python)
+- Backend: 905 tests pass, 16 skipped (2026-12-24, .venv python)
+- Full pandasbench (Olist, 23 cases, Groq): 22/23 on 2026-12-23; the one miss (groupby-02) was the model translating category names, prompt rule added
+- Live connector tests (2026-12-22..24): each found and fixed real bugs (opaque IDs as entity names, nested JSON, wrong hosts/regions, free-plan limits, expired tokens)
 - Rust: cargo check passes; `tauri build --bundles nsis` produced "Causly Analyst_0.1.0_x64-setup.exe" (about 159 MB)
 - Frozen sidecar (PyInstaller exe), run headless with a temporary app folder: 401 without token, 200 with it, ?token= works for GET, 16 connection types listed, connectors import inside the exe, encryption at rest works through the Windows credential store
 - Runtime exits within about a second when the process named in CAUSLY_PARENT_PID dies (checked with a real runtime process)
@@ -32,14 +34,14 @@ Current active module: desktop-app (testing and release)
 # NOT verified
 - No one has opened the Tauri window with these changes: token handover, native folder dialog, splash screen, installer on a clean machine
 - /chats, composer model picker, Data page preview/upload, Connections section, Stop button and live streaming were not looked at in a browser by the author of the code (use docs/TEST_CHECKLIST.md)
-- Provider streaming (Groq, Claude, Gemini) is tested with fake SDK chunks only, never against the real APIs
+- Claude provider has never run against the real API (no key); marked Beta. Groq and Gemini streaming and tool calls were verified live
 - The sidecar in the installer was built before the exit-with-parent fix; rebuild it (build-sidecar.ps1 took about 3.5 hours last time) and run `npx tauri build` again before shipping
 - macOS and Linux: the sidecar script is PowerShell/Windows only
 - .xls (old Excel) files need xlrd, which is not in requirements.txt
 
 # Next steps (in this order)
 1. Pull main, run backend + app in dev mode, go through docs/TEST_CHECKLIST.md, fix what breaks
-2. Live check of provider streaming (Groq free key first) and the Olist e2e again
+2. Re-run the 23-case Olist bench on clean main (Groq quota resets about 05:30 IST); live-test Claude, Salesforce, QuickBooks, GA4 when accounts exist
 3. Rebuild the sidecar (overnight), run `npx tauri build`
 4. Test the installer on a clean machine, then publish the GitHub release v0.1.0
 5. Website: open `npm run dev` in website/, push and check the website CI job, deploy; after the test pass re-check the docs against the real UI; after release update the installer row and add a real demo GIF. Then pandasbench
