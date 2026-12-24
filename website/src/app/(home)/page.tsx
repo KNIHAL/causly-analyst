@@ -157,9 +157,8 @@ export default function HomePage() {
             Drive and Microsoft Teams.
           </p>
           <p className="max-w-[44ch] text-[0.95rem] text-subtle">
-            Drop files into your data folder, or add a connection on the Data page. Some connectors
-            have only been tested against mocked APIs so far and still need checks with live
-            accounts. See{' '}
+            Drop files into your data folder, or add a connection on the Data page. Eleven sources
+            are tested on live accounts; the rest are marked Beta in the app until they are. See{' '}
             <Link href="/docs/guides/connectors" className="underline underline-offset-4">
               the connectors guide
             </Link>

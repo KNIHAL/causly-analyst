@@ -19,9 +19,9 @@ Keys are encrypted at rest and are never returned by the API. The app only shows
 
 The answer streams token by token. If a provider returns a rate limit (429) or a server error (5xx), the app retries with backoff and shows the retry, and if it still fails it shows a plain error message instead of a stack trace.
 
-<Callout title="Still being verified">
-  Streaming for Groq, Claude and Gemini has been tested with simulated responses. It is still being
-  checked against the live APIs.
+<Callout title="Provider status">
+  Groq and Gemini (including streaming and tool calls) are tested against the live APIs. Claude is
+  marked Beta: it has only been tested with simulated responses so far.
 </Callout>
 
 ## System prompt
