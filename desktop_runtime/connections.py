@@ -219,7 +219,9 @@ CONNECTION_TYPES: dict[str, ConnectionType] = {
             "connectors.shopify_connector", "ShopifyConnector",
             _fields(
                 Field("shop", "Shop name", help="The part before .myshopify.com"),
-                Field("access_token", "Admin API access token", "secret"),
+                Field("client_id", "Client ID", required=False, help="Dev Dashboard app -> Settings. Use with the Client secret."),
+                Field("client_secret", "Client secret", "secret", required=False),
+                Field("access_token", "Admin API access token", "secret", required=False, help="Only for a legacy custom app (shpat_...). Leave empty if you use Client ID + secret."),
             ),
         ),
         ConnectionType(
