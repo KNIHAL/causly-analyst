@@ -183,6 +183,8 @@ CONNECTION_TYPES: dict[str, ConnectionType] = {
                 Field("service_account_username", "Service account username"),
                 Field("service_account_secret", "Service account secret", "secret"),
                 Field("project_id", "Project ID"),
+                Field("region", "Data region", "select", required=False, default="us", options=("us", "eu", "in"),
+                      help="Where the project stores its data (Project Settings > Overview > Data Residency)."),
             ),
         ),
         ConnectionType(
