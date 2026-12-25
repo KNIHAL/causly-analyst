@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
 import RuntimeBoot from "@/components/RuntimeBoot";
+import UpdateBanner from "@/components/UpdateBanner";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 
 // Fonts ship with the app (via @fontsource packages) so builds and the app itself never need the network.
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <Sidebar />
 
           <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
+          <UpdateBanner />
         </RuntimeBoot>
       </body>
     </html>
