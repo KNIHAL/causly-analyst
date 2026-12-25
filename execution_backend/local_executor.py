@@ -28,6 +28,18 @@ from .base import ExecutionBackend
 from .contracts import ExecutionRequest, ExecutionResult
 from .validator import CodeValidationError, validate
 
+
+def worker_command(req_path: str, res_path: str) -> list[str]:
+    """Command that starts the sandbox worker.
+
+    From source: `python -m execution_backend._worker`. In the packaged exe
+    sys.executable is the runtime itself, so it is re-run in worker mode
+    (see desktop_runtime/sidecar_entry.py).
+    """
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--run-worker", req_path, res_path]
+    return [sys.executable, "-m", "execution_backend._worker", req_path, res_path]
+
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -64,7 +76,7 @@ class LocalExecutor(ExecutionBackend):
             env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(_PACKAGE_ROOT), env.get("PYTHONPATH")]))
             with open(err_path, "wb") as err_f:
                 proc = subprocess.Popen(
-                    [sys.executable, "-m", "execution_backend._worker", str(req_path), str(res_path)],
+                    worker_command(str(req_path), str(res_path)),
                     stdout=subprocess.DEVNULL,
                     stderr=err_f,
                     cwd=str(_PACKAGE_ROOT),
