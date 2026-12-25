@@ -14,6 +14,7 @@ registry hold in-memory for the life of the process.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import os
@@ -37,7 +38,6 @@ from agent_core import (
     friendly_error_message,
     tool_specs_from_gateway,
 )
-from agent_core.providers import ClaudeProvider, GeminiProvider, GroqProvider
 from artifacts_visualization.output_dirs import ENV_OUTPUT_DIR, charts_dir, output_root
 from artifacts_visualization.gateway_adapter import make_artifacts_visualization_contracts
 from artifacts_visualization.repository import ArtifactRepository
@@ -205,11 +205,19 @@ GATEWAY = RUNTIME.gateway
 # while they are created, and the server must not wait for that before it can answer.
 threading.Thread(target=RUNTIME.connections.load_saved, name="load-connections", daemon=True).start()
 
-PROVIDERS = {
-    "claude": ClaudeProvider,
-    "gemini": GeminiProvider,
-    "groq": GroqProvider,
+# Provider SDKs (anthropic, google-genai, groq) take several seconds to import, so they are
+# loaded on first use instead of when the runtime starts.
+_PROVIDER_CLASSES = {
+    "claude": ("agent_core.providers.claude", "ClaudeProvider"),
+    "gemini": ("agent_core.providers.gemini", "GeminiProvider"),
+    "groq": ("agent_core.providers.groq_provider", "GroqProvider"),
 }
+
+
+def provider_class(name: str) -> type:
+    module, cls = _PROVIDER_CLASSES[name]
+    return getattr(importlib.import_module(module), cls)
+
 
 app = FastAPI(title="Causly Analyst Runtime")
 install_security(app, token=runtime_token())
@@ -634,7 +642,7 @@ def delete_data_source(mapping_id: int) -> None:
 
 def _make_provider(req: ChatRequest):
     provider_name, api_key, model = _resolve_provider_choice(req)
-    provider_cls = PROVIDERS[provider_name]
+    provider_cls = provider_class(provider_name)
     kwargs: dict[str, Any] = {"api_key": api_key}
     if model:
         kwargs["model"] = model
