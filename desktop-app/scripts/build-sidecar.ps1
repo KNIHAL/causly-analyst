@@ -39,7 +39,10 @@ try {
     --paths $Source `
     --collect-submodules connectors `
     --collect-submodules keyring.backends `
-    desktop_runtime/main.py
+    --collect-submodules execution_backend `
+    --hidden-import numpy --hidden-import matplotlib.pyplot --hidden-import duckdb `
+    --hidden-import scipy.stats --hidden-import pyarrow `
+    desktop_runtime/sidecar_entry.py
   if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE" }
 
   $target = Join-Path $binaries "causly-analyst-runtime-$triple.exe"
