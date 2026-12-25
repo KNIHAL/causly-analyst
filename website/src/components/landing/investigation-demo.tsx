@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const QUESTION = 'Why did repeat orders drop last quarter?';
+const LOOP_PAUSE_MS = 5500;
 
 type Step = { kind: string; text: string; code?: boolean; finding?: boolean; delay: number };
 
@@ -22,8 +23,9 @@ const STEPS: Step[] = [
 ];
 
 /**
- * A scripted example investigation. The text is in the server-rendered HTML; on the client it
- * types the question and reveals the steps one by one. With reduced motion it just shows everything.
+ * An example investigation that plays on a loop. The text is in the server-rendered HTML; on the
+ * client it types the question, reveals the steps one by one, pauses, and starts over. With
+ * reduced motion it just shows everything and stays still.
  */
 export function InvestigationDemo() {
   const [ready, setReady] = useState(false);
@@ -42,6 +44,7 @@ export function InvestigationDemo() {
     const reveal = (n: number) => {
       if (n >= STEPS.length) {
         setDone(true);
+        later(() => setRun((r) => r + 1), LOOP_PAUSE_MS);
         return;
       }
       setVisible(n + 1);
@@ -75,14 +78,44 @@ export function InvestigationDemo() {
     };
   }, [run]);
 
+  const progress = ready ? Math.round((visible / STEPS.length) * 100) : 100;
+
   return (
-    <div>
-      <div className="rounded-md border border-fd-border bg-[radial-gradient(var(--color-fd-border)_1px,transparent_1px)] [background-size:22px_22px] p-3.5 sm:p-5">
-        <div
-          aria-label="Example investigation"
-          role="group"
-          className="rounded border border-fd-border bg-elevated px-4 pb-3 pt-4 sm:px-5 sm:pb-4 sm:pt-5"
-        >
+    <div className="relative">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-[radial-gradient(60%_60%_at_50%_40%,color-mix(in_oklab,var(--color-fd-primary)_22%,transparent),transparent)] blur-2xl"
+      />
+      <div
+        aria-label="Example investigation"
+        role="group"
+        className="overflow-hidden rounded-lg border border-fd-border bg-elevated shadow-[0_24px_60px_-24px_rgba(0,0,0,0.55)]"
+      >
+        <div className="flex items-center gap-3 border-b border-fd-border bg-fd-muted/60 px-4 py-2.5">
+          <span aria-hidden="true" className="flex gap-1.5">
+            <i className="size-2.5 rounded-full bg-fd-border" />
+            <i className="size-2.5 rounded-full bg-fd-border" />
+            <i className="size-2.5 rounded-full bg-fd-border" />
+          </span>
+          <span className="font-mono text-[0.75rem] text-subtle">Causly Analyst</span>
+          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[0.72rem] text-subtle">
+            <i
+              aria-hidden="true"
+              className={`size-1.5 rounded-full ${
+                done ? 'bg-emerald-500' : 'animate-[pulse-dot_1.2s_ease-in-out_infinite] bg-fd-primary'
+              } motion-reduce:animate-none`}
+            />
+            {done ? 'finding ready' : 'investigating'}
+          </span>
+        </div>
+        <div className="h-px bg-fd-border">
+          <div
+            aria-hidden="true"
+            className="h-px bg-fd-primary transition-[width] duration-500 motion-reduce:transition-none"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        <div className="px-4 pb-3 pt-4 sm:px-5 sm:pb-4 sm:pt-5">
           <p className="mb-0.5 text-sm text-subtle">Question</p>
           <p className="mb-3 min-h-[2.4em] font-display text-[1.45rem] leading-tight sm:text-[1.55rem]">
             <span className={ready ? undefined : 'invisible'}>{typed}</span>
@@ -93,7 +126,7 @@ export function InvestigationDemo() {
               />
             )}
           </p>
-          <ul className="m-0 list-none p-0 text-[0.82rem] leading-relaxed">
+          <ul className="m-0 min-h-[17.5rem] list-none p-0 text-[0.82rem] leading-relaxed">
             {STEPS.map((s, i) => {
               const shown = ready && i < visible;
               return (
@@ -101,15 +134,15 @@ export function InvestigationDemo() {
                   key={i}
                   className={`grid grid-cols-[5.4rem_minmax(0,1fr)] gap-2.5 border-t border-fd-border/60 py-[7px] transition duration-300 motion-reduce:transition-none sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-3 ${
                     shown ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0'
-                  }`}
+                  } ${s.finding ? 'rounded bg-fd-primary/10' : ''}`}
                 >
                   <b
-                    className={`font-mono font-medium ${s.finding ? 'text-accent-text' : 'text-subtle'}`}
+                    className={`font-mono font-medium ${s.finding ? 'pl-2 text-accent-text' : 'text-subtle'}`}
                   >
                     {s.kind}
                   </b>
                   <span
-                    className={`${s.code ? 'font-mono' : ''} ${s.finding ? 'font-medium text-accent-text' : ''}`}
+                    className={`${s.code ? 'font-mono' : ''} ${s.finding ? 'pr-2 font-medium text-accent-text' : ''}`}
                   >
                     {s.text}
                   </span>
@@ -118,16 +151,6 @@ export function InvestigationDemo() {
             })}
           </ul>
         </div>
-      </div>
-      <div className="mt-3 flex items-center justify-between gap-3 text-sm text-subtle">
-        <span>Illustrative example. The numbers are made up.</span>
-        <button
-          type="button"
-          onClick={() => setRun((n) => n + 1)}
-          className="cursor-pointer text-fd-muted-foreground underline underline-offset-4 hover:text-fd-foreground motion-reduce:hidden"
-        >
-          Replay
-        </button>
       </div>
     </div>
   );

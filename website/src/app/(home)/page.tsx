@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { InvestigationDemo } from '@/components/landing/investigation-demo';
+import { Reveal } from '@/components/landing/reveal';
 import { appName, releasesUrl, repoUrl, siteDescription, siteUrl } from '@/lib/shared';
 
 // Structured data for search engines. No ratings or download links until they are real.
@@ -80,10 +81,12 @@ function Split({ id, title, children }: { id: string; title: string; children: R
   return (
     <section id={id} className="scroll-mt-20 border-t border-fd-border py-16 lg:py-[88px]">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14">
-        <h2 className="max-w-[16ch] font-display text-[length:clamp(2.1rem,4vw,3.1rem)] leading-[1.08] tracking-[-0.01em]">
-          {title}
-        </h2>
-        <div>{children}</div>
+        <Reveal>
+          <h2 className="max-w-[16ch] font-display text-[length:clamp(2.1rem,4vw,3.1rem)] leading-[1.08] tracking-[-0.01em]">
+            {title}
+          </h2>
+        </Reveal>
+        <Reveal>{children}</Reveal>
       </div>
     </section>
   );
@@ -100,7 +103,9 @@ function GetRow({ title, children }: { title: string; children: ReactNode }) {
 
 export default function HomePage() {
   return (
-    <main className="flex-1 text-[1.0625rem] leading-relaxed">
+    <main className="relative flex-1 overflow-x-clip text-[1.0625rem] leading-relaxed">
+      <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-[720px]" />
+      <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-x-0 top-0 -z-10 h-[720px]" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -110,7 +115,8 @@ export default function HomePage() {
         <section className="grid items-center gap-10 py-8 lg:min-h-[calc(100svh-3.5rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-12 lg:py-10">
           <div>
             <h1 className="mb-5 font-display text-[length:clamp(2.6rem,5vw,4.4rem)] leading-[1.02] tracking-[-0.012em]">
-              An AI analyst that shows its work.
+              An AI analyst that{' '}
+              <span className="text-fd-primary">shows its work.</span>
             </h1>
             <p className="mb-7 max-w-[34rem] text-[1.1rem] text-fd-muted-foreground">
               Causly Analyst is an open-source desktop app. Connect your data, ask a question, and
