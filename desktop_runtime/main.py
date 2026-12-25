@@ -357,7 +357,8 @@ BASE_SYSTEM = (
     "(no pd.read_csv): a loaded dataset is already `df`. For a question with several parts, compute every "
     "part in one execute_code call instead of one call per part. The loadable sources and tables are "
     "listed below: call fetch_dataset on them directly, and only search the catalog for something that is "
-    "not listed. Answer concisely with the exact numbers."
+    "not listed. Show category names and other text values exactly as they appear in the data: never translate or rename them. "
+    "Answer concisely with the exact numbers."
 )
 
 # Limits on one agent run and on the history sent with it. Every model call re-sends the
