@@ -34,20 +34,15 @@ PREVIEW_ROWS = 10
 
 class ExecuteCodeInput(BaseModel):
     code: str = Field(
-        description="Python, pandas is `pd`. Assign the final answer to `result`. "
-        "A DataFrame/Series result is saved as a new dataset and returned as dataset_id."
+        description="Python; pandas is `pd`. Assign the final answer to `result` (a DataFrame result is saved as a dataset)."
     )
     dataset_id: str | None = Field(
-        default=None, description="Load this dataset as DataFrame `df` (shortcut for datasets={'df': id})."
+        default=None, description="Table loaded as `df`: a table reference from the data list, or a dataset_id."
     )
     datasets: dict[str, str] | None = Field(
-        default=None,
-        description="{variable_name: dataset_id}; each is loaded as a DataFrame variable with that name "
-        "(also reachable as datasets['name'] in the code).",
+        default=None, description="{variable_name: table reference or dataset_id} for several tables."
     )
-    file_path: str | None = Field(
-        default=None, description="Optional file inside a registered data folder, readable as pd.read_*(file_path)."
-    )
+    file_path: str | None = Field(default=None, description="Rarely needed: a file inside the data folder.")
 
 
 class ExecuteCodeOutput(BaseModel):
@@ -87,6 +82,7 @@ def make_execute_code_contract(
     *,
     dataset_resolver: Callable[[str], pd.DataFrame] | None = None,
     dataset_registrar: Callable[[pd.DataFrame], str] | None = None,
+    dataset_loader: Callable[[str, str], str] | None = None,
     allowed_file_roots: Sequence[Path | str] = (),
 ) -> ToolContract:
     """Build the 'execute_code' ToolContract for a given ExecutionBackend.
@@ -98,6 +94,16 @@ def make_execute_code_contract(
     """
     # Keep the caller's sequence (not a copy): the runtime may change the data folder later.
     roots = allowed_file_roots
+
+    def load_frame(ref: str) -> pd.DataFrame:
+        """A dataset_id, or 'source/entity' (loaded on the spot so the model needs no fetch_dataset step)."""
+        try:
+            return dataset_resolver(ref)  # type: ignore[misc]
+        except Exception:
+            if dataset_loader is None or "/" not in ref:
+                raise
+            source, entity = ref.split("/", 1)
+            return dataset_resolver(dataset_loader(source, entity))  # type: ignore[misc]
 
     def handler(inp: ExecuteCodeInput) -> ExecuteCodeOutput:
         if inp.file_path is not None and not _under_any_root(inp.file_path, roots):
@@ -120,7 +126,7 @@ def make_execute_code_contract(
             data_files: dict[str, str] = {}
             for name, dataset_id in names.items():
                 try:
-                    frame = dataset_resolver(dataset_id)  # type: ignore[misc]
+                    frame = load_frame(dataset_id)
                 except Exception as e:  # noqa: BLE001 - surfaced to the model as a readable error
                     return _error("DATASET_NOT_FOUND", str(e))
                 path = Path(tmp) / f"{name}.parquet"
@@ -163,8 +169,7 @@ def make_execute_code_contract(
 
     return ToolContract(
         name="execute_code",
-        purpose="Run pandas/numpy/matplotlib/duckdb/scipy code in a sandbox. Load data via dataset_id/datasets "
-        "(DataFrame variables); a DataFrame result comes back as a new dataset_id.",
+        purpose="Run pandas/numpy/duckdb/scipy code on a table, which is loaded for you as `df`.",
         input_schema=ExecuteCodeInput,
         output_schema=ExecuteCodeOutput,
         permission=Permission.EXECUTE_CODE,

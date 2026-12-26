@@ -42,8 +42,8 @@ GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
     "catalog": (
-        "browse the data catalog: sources, entities, schema detail, search",
-        ("list_sources", "inspect_source", "inspect_schema", "find_data"),
+        "browse the data catalog (sources, entities, schema, search); free a dataset",
+        ("list_sources", "inspect_source", "inspect_schema", "find_data", "release_dataset"),
     ),
     "investigate": (
         "track hypotheses and evidence, drill down into drivers, compare two segments",
