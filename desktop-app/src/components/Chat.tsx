@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/components/AppLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowUp, BarChart3, Folder, Plus, Search, Sigma, Square, Table2 } from "lucide-react";
-import { checkHealth, streamChat } from "@/lib/api";
+import { cancelRun, checkHealth, openRun, streamChat, type StreamEvent } from "@/lib/api";
 import { addUsage } from "@/lib/usageApi";
-import { getChat, newId, saveChat } from "@/lib/chatStore";
+import { getActiveChatId, getChat, newId, saveChat, setActiveChatId } from "@/lib/chatStore";
 import {
   askAboutFilePrompt,
   baseName,
@@ -51,17 +51,22 @@ export default function Chat() {
   const chatParam = searchParams.get("chat");
   const prefill = searchParams.get("ask");
   // Id of the stored conversation being continued (null = not saved yet).
-  const chatIdRef = useRef<string | null>(chatParam);
-  const [turns, setTurns] = useState<ChatTurn[]>(() => getChat(chatParam)?.turns ?? []);
+  const [startId] = useState(() => chatParam ?? (prefill ? null : getActiveChatId()));
+  const chatIdRef = useRef<string | null>(startId);
+  const [turns, setTurns] = useState<ChatTurn[]>(() => getChat(startId)?.turns ?? []);
+  // An answer the runtime was still working on when this page was left.
+  const [resumeId] = useState(() => (turns.at(-1)?.pending ? turns.at(-1)!.id : null));
   const savedTurnsRef = useRef(turns);
   const [input, setInput] = useState(prefill ?? "");
   const [folder, setFolder] = useState<DataFileList | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(resumeId !== null);
   const [providers, setProviders] = useState<ProviderConfig[]>([]);
   const [runtimeUp, setRuntimeUp] = useState<boolean | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const busyRef = useRef(false);
+  const busyRef = useRef(resumeId !== null);
+  const stoppedRef = useRef(false);
+  const leavingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -98,12 +103,17 @@ export default function Chat() {
     };
   }, []);
 
-  // Leaving the page mid-answer stops the run on the runtime too.
+  // Leaving the page drops the connection, not the run: don't record that as a failure.
   useEffect(() => {
-    return () => {
-      // Reads the controller of the run in flight at unmount time, on purpose.
-      abortRef.current?.abort();
+    const onHide = () => {
+      leavingRef.current = true;
     };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, []);
+
+  useEffect(() => {
+    setActiveChatId(chatIdRef.current);
   }, []);
 
   // Data folder chip: fetched whenever the runtime becomes reachable.
@@ -136,6 +146,7 @@ export default function Chat() {
     const onNew = () => {
       if (busyRef.current) return;
       chatIdRef.current = null;
+      setActiveChatId(null);
       setTurns([]);
       setInput("");
       if (window.location.search) window.history.replaceState(null, "", "/");
@@ -176,6 +187,8 @@ export default function Chat() {
   }
 
   function stop() {
+    stoppedRef.current = true;
+    if (chatIdRef.current) cancelRun(chatIdRef.current).catch(() => {});
     abortRef.current?.abort();
   }
 
@@ -201,29 +214,35 @@ export default function Chat() {
 
     const assistantId = nextId();
 
-    setTurns((t) => [
-      ...t,
-      {
-        id: assistantId,
-        role: "assistant",
-        content: "",
-        toolActivity: [],
-      },
-    ]);
+    const answer: ChatTurn = {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      toolActivity: [],
+      pending: true,
+    };
+    setTurns((t) => [...t, answer]);
+    // Saved now, so the question survives leaving the page.
+    chatIdRef.current = saveChat(chatIdRef.current, [...turns, userTurn, answer]);
+    setActiveChatId(chatIdRef.current);
 
-    try {
-      // No provider/system passed: the runtime resolves the default
-      // provider and the resolved system prompt from Settings.
-      const controller = new AbortController();
-      abortRef.current = controller;
-      for await (const evt of streamChat(
+    const controller = new AbortController();
+    abortRef.current = controller;
+    // No provider/system passed: the runtime resolves the default
+    // provider and the resolved system prompt from Settings.
+    await follow(assistantId, controller, async () =>
+      streamChat(
         message,
         historyOf(turns),
         undefined,
         undefined,
         controller.signal,
         chatIdRef.current ?? undefined,
-      )) {
+      ),
+    );
+  }
+
+  function applyEvent(assistantId: string, evt: StreamEvent) {
         setTurns((t) =>
           t.map((turn) => {
             if (turn.id !== assistantId) return turn;
@@ -287,30 +306,67 @@ export default function Chat() {
             return turn;
           }),
         );
-      }
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
-        setTurns((t) =>
-          t.map((turn) =>
-            turn.id === assistantId ? { ...turn, stopped: true, streaming: false } : turn,
-          ),
-        );
-        return;
-      }
-      // Network drop mid-request: show it instead of leaving the turn empty.
+  }
+
+  /** Shows one answer's events as they arrive and records how it ended. */
+  async function follow(
+    assistantId: string,
+    controller: AbortController,
+    open: () => Promise<AsyncGenerator<StreamEvent> | null>,
+  ) {
+    const end = (changes: Partial<ChatTurn>) =>
       setTurns((t) =>
         t.map((turn) =>
-          turn.id === assistantId
-            ? { ...turn, content: describeError(e), error: true, streaming: false }
-            : turn,
+          turn.id === assistantId ? { ...turn, ...changes, pending: false, streaming: false } : turn,
         ),
       );
-    } finally {
-      setBusy(false);
-      busyRef.current = false;
-      abortRef.current = null;
+    // True when the connection was dropped by leaving, not by Stop.
+    const left = () => leavingRef.current || (controller.signal.aborted && !stoppedRef.current);
+    stoppedRef.current = false;
+    try {
+      const events = await open();
+      if (!events) {
+        end({ content: "This answer was lost because the app closed. Please ask again.", error: true });
+      } else {
+        let finished = false;
+        for await (const evt of events) {
+          applyEvent(assistantId, evt);
+          if (evt.type === "final" || evt.type === "error") finished = true;
+        }
+        if (left()) return;
+        end(finished ? {} : { stopped: true });
+      }
+    } catch (e) {
+      if (left()) return;
+      if (stoppedRef.current) end({ stopped: true });
+      // Network drop mid-request: show it instead of leaving the turn empty.
+      else end({ content: describeError(e), error: true });
     }
+    setBusy(false);
+    busyRef.current = false;
+    abortRef.current = null;
   }
+
+  // Coming back to an unfinished answer: replay it and follow it to the end.
+  useEffect(() => {
+    const chatId = chatIdRef.current;
+    if (!resumeId || !chatId) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    void follow(resumeId, controller, async () => {
+      const events = await openRun(chatId, controller.signal);
+      // Replayed from the start, so drop what this turn already had.
+      setTurns((t) =>
+        t.map((turn) =>
+          turn.id === resumeId ? { ...turn, content: "", toolActivity: [], usage: undefined } : turn,
+        ),
+      );
+      return events;
+    });
+    return () => controller.abort();
+    // Runs once for the turn found on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeId]);
 
   const empty = turns.length === 0;
   const fileCount = folder ? new Set(folder.files.map((f) => f.name)).size : 0;

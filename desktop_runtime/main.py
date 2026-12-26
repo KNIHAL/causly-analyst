@@ -371,7 +371,9 @@ BASE_SYSTEM = (
     "compare_segments. The loadable sources and tables are listed below; search the catalog only for "
     "something not listed. Show category names and other text values exactly as in the data: never "
     "translate or rename them. If tools keep failing, say so plainly and give no numbers you did not "
-    "compute. Answer concisely with the exact numbers."
+    "compute. If the data has no column or value the question needs (profit without cost data, "
+"a status that does not occur), say so first and never substitute another one as if it were "
+"the same (refunded is not cancelled). Answer concisely with the exact numbers."
 )
 
 # Limits on one agent run and on the history sent with it. Every model call re-sends the
@@ -742,77 +744,106 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         max_total_tokens=MAX_RUN_TOKENS,
     )
 
-    cancel = threading.Event()
+    run = _Run()
     run_id = uuid.uuid4().hex
     provider_name, model_name = _usage_labels(req, provider)
 
-    async def stream():
-        # The agent loop blocks (model calls + tool runs), so it runs in a worker thread
-        # and hands events to this coroutine through a queue. They are forwarded as SSE the
-        # moment they happen: token (model text), retry (discard streamed text), tool_call,
-        # tool_result, then final (or error). While idle this also watches for the client
-        # going away: the UI's Stop button aborts the request. Cancellation is cooperative:
-        # the loop checks the flag between model calls and tool calls, so no further work
-        # starts (a model call already in flight still finishes).
-        events: asyncio.Queue[tuple[str, dict[str, Any] | None]] = asyncio.Queue()
-        main_loop = asyncio.get_running_loop()
+    # The agent loop blocks (model calls + tool runs), so it runs in its own thread and
+    # appends SSE frames to the run as they happen: token (model text), retry (discard
+    # streamed text), tool_call, tool_result, then final (or error).
+    def emit(kind: str, data: dict[str, Any] | None) -> None:
+        run.frames.append(_sse(kind, data or {}))
 
-        def emit(kind: str, data: dict[str, Any] | None) -> None:
-            main_loop.call_soon_threadsafe(events.put_nowait, (kind, data))
-
-        def on_event(kind: str, data: dict[str, Any]) -> None:
-            if kind == "llm_usage":
-                try:
-                    USAGE.record(
-                        run_id=run_id,
-                        chat_id=req.chat_id,
-                        provider=provider_name,
-                        model=model_name,
-                        input_tokens=data.get("input_tokens", 0),
-                        output_tokens=data.get("output_tokens", 0),
-                        seconds=data.get("seconds", 0.0),
-                        waited_seconds=data.get("waited_seconds", 0.0),
-                        tool_calls=data.get("tool_calls", 0),
-                    )
-                except Exception:  # noqa: BLE001 - a usage log problem must never break a chat
-                    logger.warning("could not record usage", exc_info=True)
-            emit(kind, data)
-
-        def work() -> None:
+    def on_event(kind: str, data: dict[str, Any]) -> None:
+        if kind == "llm_usage":
             try:
-                final = loop.run(context, should_cancel=cancel.is_set, on_event=on_event)
-                emit("final", {"content": final.content})
-            except AgentCancelled:
-                pass
-            except Exception as e:  # noqa: BLE001 - boundary: never let the SSE stream die silently
-                logger.exception("chat stream failed")
-                emit("error", {"message": friendly_error_message(e), "code": error_code(e)})
-            finally:
-                emit("done", None)
+                USAGE.record(
+                    run_id=run_id,
+                    chat_id=req.chat_id,
+                    provider=provider_name,
+                    model=model_name,
+                    input_tokens=data.get("input_tokens", 0),
+                    output_tokens=data.get("output_tokens", 0),
+                    seconds=data.get("seconds", 0.0),
+                    waited_seconds=data.get("waited_seconds", 0.0),
+                    tool_calls=data.get("tool_calls", 0),
+                )
+            except Exception:  # noqa: BLE001 - a usage log problem must never break a chat
+                logger.warning("could not record usage", exc_info=True)
+        emit(kind, data)
 
-        worker = asyncio.ensure_future(asyncio.to_thread(work))
-        worker.add_done_callback(_swallow_task_result)
+    def work() -> None:
         try:
-            last_poll = time.monotonic()
-            while True:
-                try:
-                    kind, data = await asyncio.wait_for(events.get(), timeout=0.25)
-                except asyncio.TimeoutError:
-                    kind, data = "", None
-                # Poll on a clock, not only when idle: a steady stream of events must not
-                # hide a client that has gone away.
-                if time.monotonic() - last_poll >= 0.25:
-                    last_poll = time.monotonic()
-                    if await request.is_disconnected():
-                        return
-                if kind == "done":
-                    return
-                if kind:
-                    yield _sse(kind, data or {})
+            final = loop.run(context, should_cancel=run.cancel.is_set, on_event=on_event)
+            emit("final", {"content": final.content})
+        except AgentCancelled:
+            pass
+        except Exception as e:  # noqa: BLE001 - boundary: never let the SSE stream die silently
+            logger.exception("chat stream failed")
+            emit("error", {"message": friendly_error_message(e), "code": error_code(e)})
         finally:
-            cancel.set()
+            run.done = True
 
-    return StreamingResponse(stream(), media_type="text/event-stream")
+    if req.chat_id:
+        _keep_run(req.chat_id, run)
+    threading.Thread(target=work, daemon=True).start()
+    # A run with a chat id keeps going when the page goes away (the UI reattaches to it);
+    # without one nobody could ever come back for the answer, so it stops.
+    return StreamingResponse(
+        _follow(run, request, cancel_on_leave=not req.chat_id), media_type="text/event-stream"
+    )
+
+
+class _Run:
+    def __init__(self) -> None:
+        self.frames: list[str] = []
+        self.done = False
+        self.cancel = threading.Event()
+
+
+RUNS: dict[str, _Run] = {}
+MAX_KEPT_RUNS = 20  # finished answers held in memory for a page that comes back
+
+
+def _keep_run(chat_id: str, run: _Run) -> None:
+    previous = RUNS.pop(chat_id, None)
+    if previous:
+        previous.cancel.set()
+    for old in [k for k, r in RUNS.items() if r.done][: max(0, len(RUNS) + 1 - MAX_KEPT_RUNS)]:
+        del RUNS[old]
+    RUNS[chat_id] = run
+
+
+async def _follow(run: _Run, request: Request, *, cancel_on_leave: bool):
+    """Replay the run's frames from the start, then follow it until it ends."""
+    sent = 0
+    try:
+        while True:
+            done = run.done  # read before the frames, so the last ones are not missed
+            while sent < len(run.frames):
+                yield run.frames[sent]
+                sent += 1
+            if done or await request.is_disconnected():
+                return
+            await asyncio.sleep(0.05)
+    finally:
+        if cancel_on_leave:
+            run.cancel.set()
+
+
+@app.get("/chat/runs/{chat_id}")
+async def follow_chat_run(chat_id: str, request: Request) -> StreamingResponse:
+    run = RUNS.get(chat_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="No answer is running for this chat.")
+    return StreamingResponse(_follow(run, request, cancel_on_leave=False), media_type="text/event-stream")
+
+
+@app.post("/chat/runs/{chat_id}/cancel", status_code=204)
+def cancel_chat_run(chat_id: str) -> None:
+    run = RUNS.get(chat_id)
+    if run:
+        run.cancel.set()
 
 
 def main() -> None:

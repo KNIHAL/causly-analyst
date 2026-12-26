@@ -18,6 +18,26 @@ const KEY = "causly-chats-v1";
 const CHANGED = "causly:chats-changed";
 const MAX_RESULT_CHARS = 20_000;
 
+const ACTIVE = "causly-active-chat";
+
+/** The chat on screen, so coming back from another page reopens it. */
+export function getActiveChatId(): string | null {
+  try {
+    return sessionStorage.getItem(ACTIVE);
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveChatId(id: string | null): void {
+  try {
+    if (id) sessionStorage.setItem(ACTIVE, id);
+    else sessionStorage.removeItem(ACTIVE);
+  } catch {
+    // storage unavailable: the chat is still in the Chats page
+  }
+}
+
 export function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
@@ -82,7 +102,7 @@ function persist(chats: StoredChat[]): void {
 
 function clean(turns: ChatTurn[]): ChatTurn[] {
   return turns
-    .filter((t) => t.role !== "assistant" || t.content || t.error || t.stopped)
+    .filter((t) => t.role !== "assistant" || t.content || t.error || t.stopped || t.pending)
     .map((t) =>
       t.toolActivity
         ? {

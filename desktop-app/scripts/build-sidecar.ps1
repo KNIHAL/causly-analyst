@@ -40,6 +40,8 @@ try {
     --collect-submodules keyring.backends `
     --collect-submodules execution_backend `
     --collect-submodules agent_core `
+    --add-data "$((Resolve-Path 'artifacts_visualization\templates').Path);artifacts_visualization\templates" `
+    --add-data "$((Resolve-Path 'artifacts_visualization\vendor').Path);artifacts_visualization\vendor" `
     --hidden-import numpy --hidden-import matplotlib.pyplot --hidden-import duckdb `
     --hidden-import scipy.stats --hidden-import pyarrow `
     desktop_runtime/sidecar_entry.py
