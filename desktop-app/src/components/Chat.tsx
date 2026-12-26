@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/AppLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowUp, BarChart3, Folder, Plus, Search, Sigma, Square, Table2 } from "lucide-react";
 import { checkHealth, streamChat } from "@/lib/api";

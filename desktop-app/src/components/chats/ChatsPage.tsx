@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/AppLink";
+import { useRouter } from "@/lib/nav";
 import { MessagesSquare, Pin, PinOff, Search, Trash2 } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import {

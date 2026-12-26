@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/AppLink";
 import { AlertCircle, PackageOpen, RefreshCw, Trash2, X } from "lucide-react";
 import {
   deleteArtifact,
