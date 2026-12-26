@@ -1,14 +1,14 @@
+use std::fs::{create_dir_all, File};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
 use tauri::{Manager, RunEvent, State};
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
-use tauri_plugin_shell::ShellExt;
 use uuid::Uuid;
 
-/// Holds the running causly-analyst-runtime sidecar so we can kill it when the
-/// app exits. Without this, closing the window would leave the Python
-/// process (and its bound port 8765) running in the background.
-struct SidecarState(Mutex<Option<CommandChild>>);
+/// Holds the running causly-analyst-runtime so we can kill it when the app exits.
+/// Without this, closing the window would leave the Python process (and its bound
+/// port 8765) running in the background.
+struct SidecarState(Mutex<Option<Child>>);
 
 /// Random secret generated for this launch. The sidecar refuses any request that does not
 /// carry it (see desktop_runtime/security.py), so other programs and web pages that can
@@ -34,23 +34,51 @@ fn new_token() -> String {
   format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
-/// Stop the sidecar *and everything it started*. The packaged runtime is a PyInstaller
-/// one-file executable: a bootloader process whose child is the real Python runtime, and
-/// killing only the bootloader (what `CommandChild::kill` does) leaves that child running
-/// on port 8765. On Windows `taskkill /T` takes the whole tree down; the runtime also exits
+/// Stop the runtime *and everything it started* (the code-execution workers are its
+/// children). On Windows `taskkill /T` takes the whole tree down; the runtime also exits
 /// by itself once this app is gone (CAUSLY_PARENT_PID, see desktop_runtime/lifecycle.py),
 /// which covers crashes where this code never runs.
-fn stop_sidecar(child: CommandChild) {
+fn stop_sidecar(mut child: Child) {
   #[cfg(windows)]
   {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let _ = std::process::Command::new("taskkill")
-      .args(["/PID", &child.pid().to_string(), "/T", "/F"])
+    let _ = Command::new("taskkill")
+      .args(["/PID", &child.id().to_string(), "/T", "/F"])
       .creation_flags(CREATE_NO_WINDOW)
       .status();
   }
   let _ = child.kill();
+  let _ = child.wait();
+}
+
+/// Starts the packaged runtime: the PyInstaller *folder* build that is shipped as the
+/// `runtime` resource (a one-file build unpacks itself on every launch, which took
+/// 10-30 s). Its output goes to `runtime.log` in the app's log folder.
+fn spawn_runtime(app: &tauri::AppHandle, token: String) -> Result<Child, Box<dyn std::error::Error>> {
+  let exe_name = if cfg!(windows) { "causly-analyst-runtime.exe" } else { "causly-analyst-runtime" };
+  let exe = app.path().resource_dir()?.join("runtime").join(exe_name);
+
+  let log_dir = app.path().app_log_dir()?;
+  create_dir_all(&log_dir)?;
+  let log = File::create(log_dir.join("runtime.log"))?;
+
+  let mut command = Command::new(&exe);
+  command
+    .current_dir(exe.parent().unwrap_or(&log_dir))
+    .env("CAUSLY_RUNTIME_TOKEN", token)
+    // The runtime exits when this process does (desktop_runtime/lifecycle.py).
+    .env("CAUSLY_PARENT_PID", std::process::id().to_string())
+    .stdin(Stdio::null())
+    .stdout(Stdio::from(log.try_clone()?))
+    .stderr(Stdio::from(log));
+  #[cfg(windows)]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+  }
+  Ok(command.spawn()?)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -76,38 +104,13 @@ pub fn run() {
       #[cfg(desktop)]
       app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
 
-      // Spawn the bundled Python backend (desktop_runtime/main.py, built with
-      // PyInstaller as causly-analyst-runtime, see desktop-app/scripts/build-sidecar.ps1)
-      // as a sidecar. It binds to 127.0.0.1:8765 and the Next.js frontend talks to it over
-      // HTTP/SSE (see desktop-app/src/lib/runtime.ts).
+      // Start the bundled Python backend (desktop_runtime/main.py, built with PyInstaller
+      // as causly-analyst-runtime, see desktop-app/scripts/build-sidecar.ps1). It binds to
+      // 127.0.0.1:8765 and the Next.js frontend talks to it over HTTP/SSE
+      // (see desktop-app/src/lib/runtime.ts).
       let token = app.state::<RuntimeToken>().0.clone();
-      let sidecar = app
-        .shell()
-        .sidecar("causly-analyst-runtime")
-        .expect("failed to resolve causly-analyst-runtime sidecar binary")
-        .env("CAUSLY_RUNTIME_TOKEN", token)
-        // The runtime exits when this process does (desktop_runtime/lifecycle.py).
-        .env("CAUSLY_PARENT_PID", std::process::id().to_string());
-      let (mut rx, child) = sidecar
-        .spawn()
-        .expect("failed to spawn causly-analyst-runtime sidecar");
-
+      let child = spawn_runtime(app.handle(), token)?;
       *app.state::<SidecarState>().0.lock().unwrap() = Some(child);
-
-      tauri::async_runtime::spawn(async move {
-        while let Some(event) = rx.recv().await {
-          match event {
-            CommandEvent::Stdout(line) => log::info!("[runtime] {}", String::from_utf8_lossy(&line)),
-            CommandEvent::Stderr(line) => log::info!("[runtime] {}", String::from_utf8_lossy(&line)),
-            CommandEvent::Error(err) => log::error!("[runtime] spawn error: {err}"),
-            CommandEvent::Terminated(payload) => {
-              log::warn!("[runtime] exited: {payload:?}");
-              break;
-            }
-            _ => {}
-          }
-        }
-      });
 
       Ok(())
     })

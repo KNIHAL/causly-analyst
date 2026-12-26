@@ -42,6 +42,10 @@ jobs:
         shell: pwsh
         run: ./desktop-app/scripts/build-sidecar.ps1 -Python (Get-Command python).Source
 
+      - name: Smoke-test the packaged runtime
+        shell: pwsh
+        run: python desktop-app/scripts/smoke_sidecar.py desktop-app/src-tauri/binaries/runtime/causly-analyst-runtime.exe
+
       - name: Build the installer
         working-directory: desktop-app
         env:
