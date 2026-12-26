@@ -5,6 +5,24 @@ import { runtimeFetch, setRuntimeToken } from "@/lib/runtime";
 import { fetchRuntimeToken, isTauri } from "@/lib/tauri";
 
 const POLL_MS = 500;
+const UP_FLAG = "causly-runtime-up";
+
+/** Pages are loaded in full when you navigate, so remember (for this window) that the runtime answered. */
+function knownUp(): boolean {
+  try {
+    return window.sessionStorage.getItem(UP_FLAG) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function rememberUp(): void {
+  try {
+    window.sessionStorage.setItem(UP_FLAG, "1");
+  } catch {
+    // storage unavailable: the boot check simply runs again next time
+  }
+}
 const GIVE_UP_AFTER_S = 120;
 
 /** True once the runtime answers /health. A refused connection or a timeout is just "not yet". */
@@ -43,8 +61,13 @@ export default function RuntimeBoot({ children }: { children: React.ReactNode })
         if (!cancelled) setState("failed");
         return;
       }
+      if (knownUp()) {
+        if (!cancelled) setState("ready");
+        return;
+      }
       while (!cancelled) {
         if (await runtimeIsUp()) {
+          rememberUp();
           if (!cancelled) setState("ready");
           return;
         }

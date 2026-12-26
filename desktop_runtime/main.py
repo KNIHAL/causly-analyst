@@ -146,7 +146,11 @@ def build_runtime() -> Runtime:
     at startup rather than negotiated per tool call. Revisit if a future
     "review tool calls before they run" setting needs finer control.
     """
-    gateway = ToolGateway(granted_permissions=set(Permission), audit_logger=AuditLogger())
+    # The audit log goes in the app data folder: the default (a relative path) would land next to
+    # the program, i.e. inside the install folder.
+    gateway = ToolGateway(
+        granted_permissions=set(Permission), audit_logger=AuditLogger(APP_DATA_DIR / "audit_log.jsonl")
+    )
 
     catalog_repo = CatalogRepository(make_catalog_session_factory(make_catalog_engine(APP_DATA_DIR / "catalog.db")))
     for contract in make_data_catalog_contracts(catalog_repo):
@@ -385,22 +389,52 @@ def trim_history(history: list[ChatMessage]) -> list[ChatMessage]:
         recent = recent[1:]
     return recent
 MAX_LISTED_ENTITIES = 50
+# With more tables than this across all sources, the prompt lists only a few per source and
+# tells the model to search for the rest (each listed name costs tokens on every model call).
+LARGE_CATALOG = 30
+LARGE_CATALOG_PER_SOURCE = 8
+
+SMALL_TALK_SYSTEM = (
+    "You are Causly, a friendly data analyst. Reply in one or two short sentences, in the user's "
+    "language. If they want an analysis, ask what they would like to know about their data."
+)
+_SMALL_TALK = re.compile(
+    r"^(hi+|hello+|hey+|hii+|yo|namaste|namaskar|good (morning|afternoon|evening|night)|thanks?( you)?|thank u|"
+    r"thx|ok(ay)?|cool|nice|great|got it|bye|goodbye|"
+    r"(who|what) are you|what can you do|help|kya haal hai|kaise ho)$"
+)
+
+
+def is_small_talk(message: str) -> bool:
+    """A bare greeting or thanks: answering it needs no tools and no data list.
+
+    Deliberately narrow (whole message must match), so a real question is never treated as chat."""
+    text = re.sub(r"[^\w\s]", "", message.casefold()).strip()
+    return len(text) <= 40 and bool(_SMALL_TALK.match(text))
 
 
 def data_sources_block(registry: DatasetRegistry) -> str:
-    """What is actually loadable right now, so the agent doesn't have to guess (or search an empty catalog)."""
-    lines = []
+    """What is actually loadable right now, so the agent doesn't have to guess (or search an empty catalog).
+
+    Only table names, never columns or rows: those come from tools when a question needs them."""
+    listed: list[tuple[str, list[str]]] = []
     for source in registry.list_sources():
         try:
             entities = registry.get_connector(source).list_entities()
         except Exception:  # noqa: BLE001 - one broken connector must not break chat
             continue
         if entities:
-            shown = ", ".join(f"{source}/{e}" for e in entities[:MAX_LISTED_ENTITIES])
-            more = f" (+{len(entities) - MAX_LISTED_ENTITIES} more)" if len(entities) > MAX_LISTED_ENTITIES else ""
-            lines.append(f"- {shown}{more}")
-    if not lines:
+            listed.append((source, list(entities)))
+    if not listed:
         return "No data files are connected yet. Ask the user to choose a data folder."
+    cap = LARGE_CATALOG_PER_SOURCE if sum(len(e) for _, e in listed) > LARGE_CATALOG else MAX_LISTED_ENTITIES
+    lines = []
+    for source, entities in listed:
+        shown = ", ".join(f"{source}/{e}" for e in entities[:cap])
+        more = ""
+        if len(entities) > cap:
+            more = f" (+{len(entities) - cap} more: load_tools('catalog'), then find_data to search)"
+        lines.append(f"- {shown}{more}")
     return "Loadable tables (use these exact references):\n" + "\n".join(lines)
 
 
@@ -680,7 +714,11 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     # normal path is no system override from the frontend at all â€” the
     # agent always gets the user's saved custom instructions plus a fresh
     # data-source-mapping block built from what's registered right now.
-    resolved_system = req.system if req.system is not None else build_chat_system()
+    small_talk = req.system is None and not req.history and is_small_talk(req.message)
+    if small_talk:
+        resolved_system = SMALL_TALK_SYSTEM
+    else:
+        resolved_system = req.system if req.system is not None else build_chat_system()
     context = ConversationContext(system=resolved_system)
     for m in trim_history(req.history):
         if m.role == "user":
@@ -691,7 +729,10 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
 
     # Only the everyday tools go to the model by default; the rest it loads on request
     # (see desktop_runtime/tool_groups.py), which keeps every model call small.
-    core_tools, tool_groups_ = split_tools(tool_specs_from_gateway(GATEWAY))
+    if small_talk:
+        core_tools, tool_groups_ = [], {}  # a greeting needs no tools
+    else:
+        core_tools, tool_groups_ = split_tools(tool_specs_from_gateway(GATEWAY))
     loop = AgentLoop(
         provider=provider,
         tool_executor=GATEWAY,

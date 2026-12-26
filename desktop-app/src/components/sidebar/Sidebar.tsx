@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useRouter } from "@/lib/nav";
 import LogoMark from "../LogoMark";
 import { SidebarItem } from "./SidebarItem";
 import ThemeToggle from "./ThemeToggle";
