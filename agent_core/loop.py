@@ -32,6 +32,13 @@ _RETRY_NOTE = (
 )
 
 
+#: After this many tool errors in a row the result carries a "do not invent numbers" reminder.
+FAILURE_NOTE_AFTER = 2
+_FAILURE_NOTE = (
+    "\n[note] Tools have failed several times in a row. Do not estimate or make up numbers. "
+    "Either fix the cause of the error or tell the user plainly that the calculation failed and why."
+)
+
 #: Name of the built-in tool the model calls to switch on a group of tools.
 LOAD_TOOLS = "load_tools"
 
@@ -139,6 +146,7 @@ class AgentLoop:
 
         self.usage = Usage()
         self._active_tools = self._start_tools()
+        failures_in_a_row = 0
 
         for _ in range(limit):
             check_cancel()
@@ -186,6 +194,9 @@ class AgentLoop:
                 else:
                     result = self._tool_executor.invoke(tool_call.name, tool_call.arguments)
                     content = self._truncate(self._result_to_content(result))
+                    failures_in_a_row = failures_in_a_row + 1 if content.startswith("ERROR") else 0
+                    if failures_in_a_row >= FAILURE_NOTE_AFTER:
+                        content += _FAILURE_NOTE
                 context.add_tool_result(tool_call_id=tool_call.id, name=tool_call.name, content=content)
                 emit("tool_result", {"name": tool_call.name, "content": content})
 

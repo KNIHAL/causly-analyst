@@ -171,6 +171,7 @@ def build_runtime() -> Runtime:
             LocalExecutor(),
             dataset_resolver=resolve_dataset,
             dataset_registrar=register_result,
+            dataset_loader=lambda source, entity: dataset_registry.fetch_dataset(source, entity).dataset_id,
             allowed_file_roots=data_roots,
         )
     )
@@ -357,16 +358,16 @@ def download_artifact(artifact_id: int) -> FileResponse:
 
 
 BASE_SYSTEM = (
-    "You are Causly, a careful data analyst. Never guess numbers: compute them with tools. "
-    "Load data with fetch_dataset(source, entity) to get a dataset_id, then pass that dataset_id to "
-    "execute_code (it appears as `df`, or use datasets={'name': id} for several tables), drill_down, "
-    "compare_segments and generate_chart instead of retyping data. In execute_code assign the final "
-    "answer to `result`; a DataFrame result comes back as a new dataset_id. Never read files yourself "
-    "(no pd.read_csv): a loaded dataset is already `df`. For a question with several parts, compute every "
-    "part in one execute_code call instead of one call per part. The loadable sources and tables are "
-    "listed below: call fetch_dataset on them directly, and only search the catalog for something that is "
-    "not listed. Show category names and other text values exactly as they appear in the data: never translate or rename them. "
-    "Answer concisely with the exact numbers."
+    "You are Causly, a careful data analyst. Never guess numbers: compute them with execute_code. "
+    "execute_code loads a table itself: pass a table reference from the data list below as "
+    "dataset_id (it becomes `df`), or datasets={'name': reference} for several tables. "
+    "Assign the final answer to `result`. "
+    "Never read files yourself (no pd.read_csv). Compute every part of a multi-part question in one "
+    "execute_code call. Use fetch_dataset only to get a dataset_id for generate_chart, drill_down or "
+    "compare_segments. The loadable sources and tables are listed below; search the catalog only for "
+    "something not listed. Show category names and other text values exactly as in the data: never "
+    "translate or rename them. If tools keep failing, say so plainly and give no numbers you did not "
+    "compute. Answer concisely with the exact numbers."
 )
 
 # Limits on one agent run and on the history sent with it. Every model call re-sends the
@@ -395,12 +396,12 @@ def data_sources_block(registry: DatasetRegistry) -> str:
         except Exception:  # noqa: BLE001 - one broken connector must not break chat
             continue
         if entities:
-            shown = ", ".join(entities[:MAX_LISTED_ENTITIES])
+            shown = ", ".join(f"{source}/{e}" for e in entities[:MAX_LISTED_ENTITIES])
             more = f" (+{len(entities) - MAX_LISTED_ENTITIES} more)" if len(entities) > MAX_LISTED_ENTITIES else ""
-            lines.append(f"- source '{source}': {shown}{more}")
+            lines.append(f"- {shown}{more}")
     if not lines:
         return "No data files are connected yet. Ask the user to choose a data folder."
-    return "Loadable data (use fetch_dataset(source, entity)):\n" + "\n".join(lines)
+    return "Loadable tables (use these exact references):\n" + "\n".join(lines)
 
 
 def build_chat_system() -> str:
