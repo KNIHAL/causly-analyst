@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { setActiveChatId } from "@/lib/chatStore";
 import { useRouter } from "@/lib/nav";
 import LogoMark from "../LogoMark";
 import { SidebarItem } from "./SidebarItem";
@@ -24,7 +25,10 @@ export function Sidebar() {
   // On other pages there is no chat mounted to clear: open a fresh one.
   const startNewAnalysis = () => {
     if (pathname === "/") window.dispatchEvent(new Event(NEW_ANALYSIS_EVENT));
-    else router.push("/");
+    else {
+      setActiveChatId(null);
+      router.push("/");
+    }
   };
 
   return (

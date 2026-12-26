@@ -20,6 +20,8 @@ export interface ChatTurn {
   error?: boolean;
   /** True when the user pressed Stop before the answer arrived. */
   stopped?: boolean;
+  /** The answer is still being worked on by the runtime. */
+  pending?: boolean;
   /** Text of the current model reply is still arriving (shown as a live draft). */
   streaming?: boolean;
   /** Some of this answer arrived live, so it should not be re-typed when it completes. */

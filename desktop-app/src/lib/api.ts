@@ -71,7 +71,25 @@ export async function* streamChat(
     return;
   }
 
-  const reader = res.body.getReader();
+  yield* readEvents(res.body);
+}
+
+/** Reattaches to the chat's answer (replayed from the start). Null when the runtime has none. */
+export async function openRun(
+  chatId: string,
+  signal?: AbortSignal,
+): Promise<AsyncGenerator<StreamEvent> | null> {
+  const res = await runtimeFetch(`/chat/runs/${encodeURIComponent(chatId)}`, { signal });
+  return res.ok && res.body ? readEvents(res.body) : null;
+}
+
+/** Stop: the run keeps going without its page, so it has to be told. */
+export async function cancelRun(chatId: string): Promise<void> {
+  await runtimeFetch(`/chat/runs/${encodeURIComponent(chatId)}/cancel`, { method: "POST" });
+}
+
+async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamEvent> {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
 

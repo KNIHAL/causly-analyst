@@ -42,6 +42,9 @@ def main(exe: str) -> int:
     env.pop("CAUSLY_RUNTIME_TOKEN", None)
 
     failures: list[str] = []
+    for name in ("templates/chart_template.html", "vendor/chart.umd.js"):
+        if not (Path(exe).parent / "_internal" / "artifacts_visualization" / name).is_file():
+            failures.append(f"chart file not packaged: {name}")
     started = time.monotonic()
     proc = subprocess.Popen([exe], env=env, cwd=str(Path(exe).parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
