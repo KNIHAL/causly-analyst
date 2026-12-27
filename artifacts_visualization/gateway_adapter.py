@@ -45,9 +45,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _EXPORTERS = {
-    "csv": lambda data, title, prefix: export_csv(data, prefix),
-    "excel": lambda data, title, prefix: export_excel(data, prefix),
-    "pdf": lambda data, title, prefix: export_pdf_table(data, title, prefix),
+    "csv": lambda data, title, prefix, name: export_csv(data, prefix, name),
+    "excel": lambda data, title, prefix, name: export_excel(data, prefix, file_name=name),
+    "pdf": lambda data, title, prefix, name: export_pdf_table(data, title, prefix, name),
 }
 
 
@@ -100,12 +100,20 @@ def make_artifacts_visualization_contracts(
 
     def _build_export(inp: ExportDatasetInput) -> ExportDatasetOutput:
         exporter = _EXPORTERS[inp.format]
-        path = exporter(inp.data, inp.title, inp.filename_prefix)
+        path = exporter(inp.data, inp.title, inp.filename_prefix, inp.file_name)
         return ExportDatasetOutput(status="SUCCESS", format=inp.format, file_path=path)
 
     def _build_report(inp: GenerateReportInput) -> GenerateReportOutput:
+        for section in inp.sections:
+            # Kept on the section, so regenerating works after the dataset handle is gone.
+            if section.chart and not section.chart_data:
+                spec = section.chart
+                frame = _frame(GenerateChartInput(**spec.model_dump(exclude={"y"}), y=[spec.y]))
+                section.chart_data = chart_data.prepare(
+                    frame, chart_type=spec.chart_type, x=spec.x, y=[spec.y], agg=spec.agg
+                )
         sections = [s.model_dump() for s in inp.sections]
-        path = export_report(inp.title, sections, inp.filename_prefix)
+        path = export_report(inp.title, sections, inp.filename_prefix, inp.file_name)
         return GenerateReportOutput(status="SUCCESS", file_path=path)
 
     def _register(artifact_type: str, title: str, file_path: str, config: dict) -> int | None:
@@ -204,7 +212,9 @@ def make_artifacts_visualization_contracts(
         ),
         ToolContract(
             name="generate_report",
-            purpose="Generate a PDF analysis report from a title and ordered heading/body sections.",
+            purpose="Make a PDF report. Include only what the user asked for, up to the point they name. "
+            "A chat summary holds the questions' key findings, never code or raw tool output. "
+            "Give a section a `chart` when they want one.",
             input_schema=GenerateReportInput,
             output_schema=GenerateReportOutput,
             permission=Permission.ARTIFACT_WRITE,

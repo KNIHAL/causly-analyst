@@ -35,9 +35,15 @@ export function downloadUrl(id: number): string {
   return runtimeUrl(`/artifacts/${id}/download`);
 }
 
-/** Charts are viewable in an iframe; other types are download-only. */
+/** A PDF shown in a frame (the plain download URL would save it instead). */
+export function pdfPreviewUrl(id: number): string {
+  return runtimeUrl(`/artifacts/${id}/download?inline=true`);
+}
+
+/** Charts and PDFs are viewable in a frame; other types are download-only. */
 export function viewUrl(a: Artifact): string | null {
-  return a.artifact_type === "chart" ? chartUrlFromPath(a.file_path) : null;
+  if (a.artifact_type === "chart") return chartUrlFromPath(a.file_path);
+  return a.file_path.toLowerCase().endsWith(".pdf") ? pdfPreviewUrl(a.id) : null;
 }
 
 /** The runtime stores naive UTC timestamps (no "Z"), so mark them as UTC. */

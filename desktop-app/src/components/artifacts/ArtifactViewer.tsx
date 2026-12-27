@@ -52,7 +52,7 @@ export default function ArtifactViewer({
             </div>
           </div>
 
-          {url && (
+          {url && artifact.artifact_type === "chart" && (
             <a href={url} target="_blank" rel="noreferrer" className={actionClass}>
               Open <ExternalLink size={12} />
             </a>
@@ -74,7 +74,8 @@ export default function ArtifactViewer({
           <iframe
             src={url}
             title={artifact.title}
-            sandbox="allow-scripts"
+            // The built-in PDF viewer does not run inside a sandboxed frame.
+            sandbox={artifact.artifact_type === "chart" ? "allow-scripts" : undefined}
             className="h-[70vh] w-full bg-white"
           />
         ) : (

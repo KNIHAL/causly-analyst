@@ -2,8 +2,9 @@
 
 import { AlertCircle, Square } from "lucide-react";
 import type { ChatTurn } from "@/lib/types";
-import { chartUrlFromResult, pairToolSteps } from "@/lib/toolSteps";
+import { chartUrlFromResult, fileFromResult, pairToolSteps } from "@/lib/toolSteps";
 import ChartCard from "./chat/ChartCard";
+import FileCard from "./chat/FileCard";
 import ToolStep from "./chat/ToolStep";
 import Markdown from "./chat/Markdown";
 import TypedText from "./chat/TypedText";
@@ -39,6 +40,9 @@ export default function MessageBubble({
   const charts = steps
     .map((s) => (s.result ? chartUrlFromResult(s.result.content) : null))
     .filter((u): u is string => !!u);
+  const files = steps
+    .map((s) => (s.result ? fileFromResult(s.result.content) : null))
+    .filter((f) => !!f && !f.name.endsWith(".html")) as { id: number; name: string }[];
 
   return (
     <section className="space-y-3 pb-6">
@@ -56,6 +60,10 @@ export default function MessageBubble({
         <div key={url} className="animate-rise">
           <ChartCard url={url} />
         </div>
+      ))}
+
+      {files.map((f) => (
+        <FileCard key={f.id} id={f.id} name={f.name} />
       ))}
 
       {turn.stopped ? (
