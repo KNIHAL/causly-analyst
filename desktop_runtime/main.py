@@ -349,7 +349,7 @@ def get_chart(filename: str) -> FileResponse:
 
 
 @app.get("/artifacts/{artifact_id}/download")
-def download_artifact(artifact_id: int) -> FileResponse:
+def download_artifact(artifact_id: int, inline: bool = False) -> FileResponse:
     try:
         record = RUNTIME.artifacts.get(artifact_id)
     except Exception as e:  # noqa: BLE001 - ArtifactNotFoundError from the repo
@@ -358,7 +358,9 @@ def download_artifact(artifact_id: int) -> FileResponse:
     file_path = Path(record["file_path"])
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"Artifact file missing on disk: {file_path}")
-    return FileResponse(file_path, filename=file_path.name)
+    # inline: the app previews PDFs in a frame instead of saving them.
+    disposition = "inline" if inline else "attachment"
+    return FileResponse(file_path, filename=file_path.name, content_disposition_type=disposition)
 
 
 BASE_SYSTEM = (

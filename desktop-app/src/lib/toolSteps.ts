@@ -41,6 +41,17 @@ export function chartUrlFromResult(content: string): string | null {
   }
 }
 
+/** The file an export or report step saved, if this result has one. */
+export function fileFromResult(content: string): { id: number; name: string } | null {
+  try {
+    const { artifact_id, file_path } = JSON.parse(content) ?? {};
+    if (typeof artifact_id !== "number" || typeof file_path !== "string") return null;
+    return { id: artifact_id, name: file_path.split(/[\\/]/).pop() ?? file_path };
+  } catch {
+    return null;
+  }
+}
+
 export function prettyJson(value: unknown): string {
   if (typeof value === "string") {
     try {

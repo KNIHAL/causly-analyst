@@ -135,6 +135,7 @@ class ExportDatasetInput(BaseModel):
     data: list[dict] = Field(description="Rows to export, e.g. [{'col': value, ...}, ...].")
     title: str = Field(default="Dataset", description="Used as the PDF title; ignored for csv/excel.")
     filename_prefix: str = Field(default="dataset", description="Prefix for the generated filename.")
+    file_name: str | None = Field(default=None, description="File name, only when the user asks for one.")
 
 
 class ExportDatasetOutput(BaseModel):
@@ -144,15 +145,26 @@ class ExportDatasetOutput(BaseModel):
     artifact_id: int | None = Field(default=None, description="Id of the Artifacts entry this export was saved as.")
 
 
+class ReportChart(BaseModel):
+    chart_type: Literal["bar", "line", "pie"]
+    dataset_id: str = Field(description="dataset_id from fetch_dataset or execute_code.")
+    x: str = Field(description="Category column.")
+    y: str = Field(description="Numeric column.")
+    agg: Literal["sum", "mean", "count", "min", "max", "median"] = "sum"
+
+
 class ReportSection(BaseModel):
     heading: str
-    body: str
+    body: str = Field(description="Markdown: short paragraphs, '- ' bullets, | tables | on separate lines.")
+    chart: ReportChart | None = Field(default=None, description="Only when the user wants a chart.")
+    chart_data: SkipJsonSchema[dict | None] = None
 
 
 class GenerateReportInput(BaseModel):
     title: str
     sections: list[ReportSection] = Field(description="Ordered heading/body sections of the report.")
     filename_prefix: str = Field(default="report")
+    file_name: str | None = Field(default=None, description="File name, only when the user asks for one.")
 
 
 class GenerateReportOutput(BaseModel):
