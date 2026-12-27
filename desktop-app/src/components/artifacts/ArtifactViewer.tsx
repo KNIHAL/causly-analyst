@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
-import { Download, ExternalLink, X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import {
-  downloadUrl,
   formatCreated,
   viewUrl,
   type Artifact,
 } from "@/lib/artifactsApi";
+import DownloadButton from "@/components/DownloadButton";
 import TypeIcon from "./TypeIcon";
 
 const actionClass =
@@ -57,9 +57,7 @@ export default function ArtifactViewer({
               Open <ExternalLink size={12} />
             </a>
           )}
-          <a href={downloadUrl(artifact.id)} className={actionClass}>
-            Download <Download size={12} />
-          </a>
+          <DownloadButton id={artifact.id} className={actionClass} />
           <button
             onClick={onClose}
             autoFocus

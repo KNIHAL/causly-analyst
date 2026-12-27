@@ -14,6 +14,8 @@ registry hold in-memory for the life of the process.
 from __future__ import annotations
 
 import asyncio
+import shutil
+import filecmp
 import importlib
 import json
 import logging
@@ -362,6 +364,30 @@ def download_artifact(artifact_id: int, inline: bool = False) -> FileResponse:
     # inline: the app previews PDFs in a frame instead of saving them.
     disposition = "inline" if inline else "attachment"
     return FileResponse(file_path, filename=file_path.name, content_disposition_type=disposition)
+
+
+def _downloads_dir() -> Path:
+    return Path.home() / "Downloads"
+
+
+@app.post("/artifacts/{artifact_id}/save")
+def save_artifact(artifact_id: int) -> dict[str, str]:
+    """Copy the file into Downloads, so the app can say where it went."""
+    try:
+        source = Path(RUNTIME.artifacts.get(artifact_id)["file_path"])
+    except Exception as e:  # noqa: BLE001 - ArtifactNotFoundError from the repo
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    if not source.is_file():
+        raise HTTPException(status_code=404, detail="The file is missing on disk.")
+    folder = _downloads_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    target, n = folder / source.name, 2
+    # Saving the same file again reuses the copy; a different file never overwrites one.
+    while target.exists() and not filecmp.cmp(source, target, shallow=False):
+        target, n = folder / f"{source.stem} ({n}){source.suffix}", n + 1
+    if not target.exists():
+        shutil.copyfile(source, target)
+    return {"path": str(target)}
 
 
 BASE_SYSTEM = (

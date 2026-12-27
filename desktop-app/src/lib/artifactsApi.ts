@@ -31,8 +31,11 @@ export async function deleteArtifact(id: number): Promise<void> {
   }
 }
 
-export function downloadUrl(id: number): string {
-  return runtimeUrl(`/artifacts/${id}/download`);
+/** Saves a copy into the Downloads folder and returns where it went. */
+export async function saveToDownloads(id: number): Promise<string> {
+  const res = await runtimeFetch(`/artifacts/${id}/save`, { method: "POST" });
+  if (!res.ok) throw new Error("Could not save the file.");
+  return ((await res.json()) as { path: string }).path;
 }
 
 /** A PDF shown in a frame (the plain download URL would save it instead). */
