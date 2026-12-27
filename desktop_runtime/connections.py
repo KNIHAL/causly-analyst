@@ -206,12 +206,9 @@ CONNECTION_TYPES: dict[str, ConnectionType] = {
             "salesforce", "Salesforce", "Objects from a Salesforce org.",
             "connectors.salesforce_connector", "SalesforceConnector",
             _fields(
-                Field("username", "Username"),
-                Field("password", "Password", "secret"),
-                Field("security_token", "Security token", "secret"),
                 Field("client_id", "Client ID"),
                 Field("client_secret", "Client secret", "secret"),
-                Field("login_url", "Login URL", required=False, default="https://login.salesforce.com"),
+                Field("login_url", "My Domain URL (https://yourorg.my.salesforce.com)"),
             ),
         ),
         ConnectionType(
