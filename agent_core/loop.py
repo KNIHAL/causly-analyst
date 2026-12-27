@@ -25,10 +25,13 @@ from .messages import LLMResponse, Message, Role, ToolCallRequest, ToolSpec, Usa
 # Provider errors that mean "the model produced an unusable tool call" (e.g.
 # Groq's 400 tool_use_failed for malformed JSON arguments). These are worth
 # telling the model about and retrying; auth/network/quota errors are not.
-_RECOVERABLE_MARKERS = ("tool_use_failed", "failed to parse tool call", "invalid tool call")
+_RECOVERABLE_MARKERS = (
+    "tool_use_failed", "failed to parse tool call", "invalid tool call",
+    "output_parse_failed", "could not be parsed",
+)
 _RETRY_NOTE = (
-    "Your previous tool call could not be parsed (invalid JSON arguments). "
-    "Call the tool again with strictly valid JSON arguments; keep code strings short and escape newlines and quotes."
+    "Your previous reply could not be parsed. Reply again: either a tool call with strictly valid JSON "
+    "arguments (keep code short, escape newlines and quotes) or a plain answer."
 )
 
 
@@ -90,7 +93,7 @@ class AgentLoop:
         max_iterations: int = 10,
         max_tokens: int = 4096,
         temperature: float = 0.0,
-        max_provider_retries: int = 2,
+        max_provider_retries: int = 3,
         max_tool_result_chars: int | None = 8000,
         max_total_tokens: int | None = None,
         max_transient_retries: int = 3,
