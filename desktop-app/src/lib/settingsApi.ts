@@ -50,6 +50,15 @@ export async function listProviders(): Promise<ProviderConfig[]> {
 }
 
 export async function createProvider(input: ProviderInput): Promise<ProviderConfig> {
+  const check = await runtimeFetch(`/settings/providers/check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider_name: input.provider_name, api_key: input.api_key }),
+  });
+  if (check.status === 400) {
+    const body = (await check.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? "The provider rejected this API key.");
+  }
   const res = await runtimeFetch(`/settings/providers`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

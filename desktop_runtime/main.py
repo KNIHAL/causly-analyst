@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -373,7 +374,8 @@ BASE_SYSTEM = (
     "translate or rename them. If tools keep failing, say so plainly and give no numbers you did not "
     "compute. If the data has no column or value the question needs (profit without cost data, "
 "a status that does not occur), say so first and never substitute another one as if it were "
-"the same (refunded is not cancelled). Answer concisely with the exact numbers."
+"the same (refunded is not cancelled). Before saying data is missing, look in the other listed "
+"tables and join them if that answers it. Answer concisely with the exact numbers."
 )
 
 # Limits on one agent run and on the history sent with it. Every model call re-sends the
@@ -612,6 +614,37 @@ def list_providers() -> dict[str, Any]:
 @app.post("/settings/providers", status_code=201)
 def create_provider(body: ProviderIn) -> ProviderOut:
     return RUNTIME.settings.create_provider(**body.model_dump())
+
+
+class ProviderKeyIn(BaseModel):
+    provider_name: str
+    api_key: str
+
+
+# Listing models costs no tokens and needs a valid key.
+_KEY_CHECKS = {
+    "claude": ("https://api.anthropic.com/v1/models", "x-api-key", "{}"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/models", "x-goog-api-key", "{}"),
+    "groq": ("https://api.groq.com/openai/v1/models", "Authorization", "Bearer {}"),
+}
+
+
+@app.post("/settings/providers/check", status_code=204)
+def check_provider_key(body: ProviderKeyIn) -> None:
+    """Reject a wrong key before it is saved. Being offline or a provider outage does not block saving."""
+    check = _KEY_CHECKS.get(body.provider_name)
+    if not check:
+        return
+    url, header, value = check
+    try:
+        response = httpx.get(
+            url, headers={header: value.format(body.api_key), "anthropic-version": "2023-06-01"}, timeout=8.0
+        )
+    except (httpx.HTTPError, UnicodeError, ValueError):
+        logger.warning("could not check the %s API key", body.provider_name)
+        return
+    if response.status_code in (401, 403) or "api key not valid" in response.text.lower():
+        raise HTTPException(status_code=400, detail="The provider rejected this API key.")
 
 
 @app.patch("/settings/providers/{provider_id}")
