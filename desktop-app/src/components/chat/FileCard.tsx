@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText } from "lucide-react";
-import { downloadUrl, pdfPreviewUrl } from "@/lib/artifactsApi";
+import { FileText } from "lucide-react";
+import { pdfPreviewUrl } from "@/lib/artifactsApi";
+import DownloadButton from "@/components/DownloadButton";
 
 const action =
   "flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-text-secondary hover:bg-surface-hover hover:text-text-primary";
@@ -21,9 +22,7 @@ export default function FileCard({ id, name }: { id: number; name: string }) {
             {open ? "Hide preview" : "Preview"}
           </button>
         )}
-        <a href={downloadUrl(id)} className={action}>
-          Download <Download size={11} />
-        </a>
+        <DownloadButton id={id} className={action} />
       </div>
       {open && <iframe src={pdfPreviewUrl(id)} title={name} className="h-[480px] w-full bg-white" />}
     </div>

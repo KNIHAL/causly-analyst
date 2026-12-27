@@ -21,7 +21,7 @@ type LoadState =
   | { status: "ready"; items: Artifact[] };
 
 function Thumb({ artifact }: { artifact: Artifact }) {
-  const url = viewUrl(artifact);
+  const url = artifact.artifact_type === "chart" ? viewUrl(artifact) : null;
 
   return (
     <div className="relative h-40 overflow-hidden border-b border-border-subtle bg-background">
@@ -236,6 +236,7 @@ export default function ArtifactsPage() {
                       {a.artifact_type}
                     </span>
                     {formatCreated(a.created_at)}
+                    {viewUrl(a) && <span className="text-accent">Preview</span>}
                   </div>
                   </div>
                   <button
