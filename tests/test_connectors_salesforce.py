@@ -26,7 +26,7 @@ AUTH_OK = _resp(200, {"access_token": "fake-token", "instance_url": "https://exa
 @pytest.fixture
 def connector():
     with patch("connectors.salesforce_connector.requests.post", return_value=AUTH_OK):
-        yield SalesforceConnector("user", "pass", "token", "cid", "csecret")
+        yield SalesforceConnector("cid", "csecret", "example.my.salesforce.com")
 
 
 @patch("connectors.salesforce_connector.requests.post")
@@ -34,7 +34,7 @@ def test_init_raises_connection_failed_on_bad_auth(mock_post):
     mock_post.return_value = _resp(400, {"error": "invalid_grant"})
     mock_post.return_value.raise_for_status.side_effect = Exception("HTTP 400")
     with pytest.raises(ConnectionFailedError):
-        SalesforceConnector("user", "wrong", "token", "cid", "csecret")
+        SalesforceConnector("cid", "wrong", "https://example.my.salesforce.com/")
 
 
 @patch("connectors.salesforce_connector.requests.get")

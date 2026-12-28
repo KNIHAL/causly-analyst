@@ -1,19 +1,12 @@
-"""Salesforce connector -- REST API (via SOQL), auth through the OAuth2
-username-password flow (a connected app's client_id/client_secret + a
-user's username/password+security_token) so no interactive consent
-redirect is needed -- fits a backend/service context like the other
-connectors here.
+"""Salesforce connector -- REST API (SOQL), signed in with the OAuth2 client credentials
+flow of an External Client App (Salesforce is retiring the username-password flow).
+`login_url` is the org's own My Domain URL.
 
-Entities are Salesforce SObjects (Account, Contact, Opportunity, ...);
-fetch() builds and runs a SOQL query. filters is an exact-match equality
-map translated into a SOQL WHERE clause (values are escaped, not bound --
-SOQL's REST query endpoint has no parameter-binding API).
+Entities are Salesforce SObjects (Account, Contact, Opportunity, ...); fetch() builds and
+runs a SOQL query. filters is an exact-match map turned into a WHERE clause (values are
+escaped, since SOQL's REST endpoint has no parameter binding).
 
-No live Salesforce org was available to test against, so this is
-verified against a mocked HTTP layer mirroring Salesforce's documented
-REST/SOQL response shapes -- see tests/test_connectors_salesforce.py.
-Swap in real credentials and it should work unchanged; re-verify against
-a live (e.g. free Developer Edition) org before relying on it.
+Verified against a mocked HTTP layer only; not yet against a live org.
 """
 
 from __future__ import annotations
@@ -38,28 +31,19 @@ def _soql_literal(val) -> str:
 class SalesforceConnector(Connector):
     name = "salesforce"
 
-    def __init__(
-        self,
-        username: str,
-        password: str,
-        security_token: str,
-        client_id: str,
-        client_secret: str,
-        login_url: str = "https://login.salesforce.com",
-    ) -> None:
+    def __init__(self, client_id: str, client_secret: str, login_url: str) -> None:
+        url = login_url.strip().rstrip("/")
+        if not url.startswith("https://"):
+            url = "https://" + url.removeprefix("http://")
         try:
             resp = requests.post(
-                f"{login_url}/services/oauth2/token",
-                data={
-                    "grant_type": "password",
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                    "username": username,
-                    "password": f"{password}{security_token}",
-                },
+                f"{url}/services/oauth2/token",
+                data={"grant_type": "client_credentials", "client_id": client_id, "client_secret": client_secret},
                 timeout=15,
             )
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                # Salesforce says what is wrong (flow not enabled, no Run As user, bad secret).
+                raise ValueError(resp.json().get("error_description") or f"HTTP {resp.status_code}")
             data = resp.json()
             self._instance_url = data["instance_url"]
             self._headers = {"Authorization": f"Bearer {data['access_token']}"}
