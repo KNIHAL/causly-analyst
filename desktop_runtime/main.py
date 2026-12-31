@@ -406,6 +406,21 @@ BASE_SYSTEM = (
 "tables and join them if that answers it. Answer concisely with the exact numbers."
 )
 
+# Sent only with "why" questions, so other questions do not pay for it.
+WHY_SYSTEM = (
+    "This asks for a cause; a changed total is not a cause. Work in this order. "
+    "1) Load tables only by passing their reference from the list (source/table) as dataset_id to execute_code, which gives you `df`; never create, read or overwrite it. Revenue counts only "
+    "successful rows (for example status paid). Column names are unknown to you, so your first call on a "
+    "table is `result = df.head(8).to_dict('records')`; then use the exact names. "
+    "2) Compare the two periods by EVERY category column, find the segment that holds the change, then "
+    "look inside that segment (statuses, gateways, dates). "
+    "3) Before answering, load the other listed tables that could explain it (change log, events, notes) "
+    "and read their rows around that date, again with execute_code and that reference as dataset_id. "
+    "4) Name a cause only with that evidence; otherwise say the data does not show one."
+)
+_WHY = re.compile(r"\b(why|reason|cause[ds]?|kyu+n?|kyon|wajah)\b|क्यों|वजह", re.IGNORECASE)
+
+
 # Limits on one agent run and on the history sent with it. Every model call re-sends the
 # history and the tool results so far, so a run that wanders (or a very long chat) costs more
 # on each step. These are generous for normal questions and stop the runaway cases.
@@ -782,6 +797,8 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         resolved_system = SMALL_TALK_SYSTEM
     else:
         resolved_system = req.system if req.system is not None else build_chat_system()
+    if req.system is None and not small_talk and _WHY.search(req.message):
+        resolved_system = f"{resolved_system}\n\n{WHY_SYSTEM}"
     context = ConversationContext(system=resolved_system)
     for m in trim_history(req.history):
         if m.role == "user":
