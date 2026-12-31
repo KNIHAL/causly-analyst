@@ -138,7 +138,7 @@ export default function HomePage() {
               </Link>
             </div>
             <p className="max-w-[32rem] text-[0.92rem] text-subtle">
-              In active development. Free, Apache 2.0 licensed, and you bring your own Gemini, Claude or
+              Early release. Free, Apache 2.0 licensed, and you bring your own Gemini, Claude or
               Groq key.
             </p>
           </div>
@@ -154,6 +154,44 @@ export default function HomePage() {
               </div>
             ))}
           </div>
+        </Split>
+
+        <Split id="results" title="What we measured.">
+          <p className="mb-4 max-w-[52ch]">
+            We asked why revenue dropped, with the data in Notion and a cause planted in it. In 5
+            runs with Gemini 3.5 Flash-Lite, all 5 found the cause and 4 also showed the failed
+            payments behind it. It took about 25k tokens per question, which is{' '}
+            <a href={`${repoUrl}/issues/139`} className="underline underline-offset-4">
+              more than we want
+            </a>
+            .
+          </p>
+          <table className="mb-4 w-full border-collapse text-left font-mono text-[0.9rem]">
+            <thead>
+              <tr className="border-b border-fd-border text-subtle">
+                <th className="py-2 font-normal">AnalystBench suite</th>
+                <th className="py-2 font-normal">Causly Analyst</th>
+                <th className="py-2 font-normal">Model alone</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-fd-border/60">
+                <td className="py-2">SaaSCo</td>
+                <td>37/39</td>
+                <td>38/39</td>
+              </tr>
+              <tr className="border-b border-fd-border/60">
+                <td className="py-2">ShopCo</td>
+                <td>38/42</td>
+                <td>40/42</td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="max-w-[52ch] text-[0.95rem] text-subtle">
+            Our own benchmark, not public yet. Synthetic data, one run each with Gemini 3.1
+            Flash-Lite, December 2026. The agent scored slightly below the model alone. One why
+            question run with Groq gpt-oss-120b did not find the cause.
+          </p>
         </Split>
 
         <Split id="data" title="Works with the data you already have.">
@@ -204,14 +242,14 @@ export default function HomePage() {
           </h2>
           <GetRow title="Windows installer">
             <p className="mb-4 max-w-[52ch] text-fd-muted-foreground">
-              The first installer, version 0.1.0, is still being tested. When it is ready it will be
-              on the Releases page.
+              Download the latest installer from the Releases page. It is not code-signed yet, so
+              Windows may warn you: choose More info, then Run anyway. Updates arrive inside the app.
             </p>
             <a
               href={releasesUrl}
               className="inline-block rounded bg-fd-primary px-5 py-3 text-[1.02rem] font-semibold text-fd-primary-foreground hover:brightness-110"
             >
-              Open Releases
+              Download the installer
             </a>
           </GetRow>
           <GetRow title="Run from source">
