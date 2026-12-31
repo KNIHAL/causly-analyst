@@ -7,10 +7,14 @@ description: Add an API key, add some data, and ask Causly Analyst a question.
 2. **Add data.** Put CSV or Excel files in your data folder, or upload them on the Data page. The Data page also has a Connections section for databases and other sources. See [Connectors](/docs/guides/connectors).
 3. **Ask a question** in Chat, for example "Which product categories made the most revenue last quarter?"
 
+## Asking why
+
+For a question such as "Why did revenue drop in November?", connect or add both the numbers and anything that records what changed, such as a change log. The agent compares the periods, looks for the segment that changed, and reads the other tables before naming a cause. This is the least reliable kind of question, so check the evidence in the steps.
+
 ## While it works
 
-Each tool call appears as a step the moment it starts, and the answer streams in as it is written. The Stop button ends a run, and the runtime stops calling the model.
+Each tool call appears as a step the moment it starts, and the answer streams in as it is written. You can open another page and come back; the answer keeps running. The Stop button ends a run, and the runtime stops calling the model.
 
 ## After it finishes
 
-Charts, exports and reports the agent produces are saved as artifacts automatically and listed on the Artifacts page. Earlier conversations are on the Chats page.
+Charts, exports and reports the agent produces are saved as artifacts automatically and listed on the Artifacts page, where PDFs can be previewed and files saved to your Downloads folder. You can ask for a PDF report and give it a file name. Earlier conversations are on the Chats page.

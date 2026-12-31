@@ -5,16 +5,16 @@ description: What Causly Analyst is and where to start.
 
 Causly Analyst is an open-source desktop AI data analyst. You connect your data, ask a question, and it investigates the way a human analyst would: it forms a hypothesis, tests it with real computation, collects evidence, and reports a finding with charts and reports.
 
-<Callout title="In active development">
-  The backend and the desktop app are built, and the first Windows installer is being tested. The
-  [status page in the repository](https://github.com/KNIHAL/causly-analyst/blob/main/docs/STATUS.md)
-  lists what is done and what is left.
+<Callout title="Early release">
+  The Windows app is available from the
+  [Releases page](https://github.com/KNIHAL/causly-analyst/releases/latest). Answers can be wrong,
+  so check numbers that matter. Questions about causes are the least reliable.
 </Callout>
 
 ## What makes it different
 
 - **One brain, many hands.** A single agent reasons and tools do the work. There is no multi-agent framework.
-- **The model never sees your raw tables.** It sees schemas and small results.
+- **Your files stay on your computer.** The model gets names and the results of computations, which can include some rows.
 - **Numbers come from code.** pandas, numpy and DuckDB compute every figure, not the model.
 - **You bring the key.** Gemini, Claude or Groq. There is no hosted service and no local model.
 
