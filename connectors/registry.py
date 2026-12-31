@@ -54,6 +54,13 @@ class DatasetRegistry:
             raise EntityNotFoundError(f"No connector registered for source '{source}'.")
         return self._connectors[source]
 
+    def _reference(self, source: str, entity: str) -> tuple[str, str]:
+        """Accept the "source/entity" reference from the data list where a source is expected."""
+        head, slash, tail = source.partition("/")
+        if slash and source not in self._connectors and head in self._connectors:
+            return head, tail if not entity or entity == source else entity
+        return source, entity
+
     def list_sources(self) -> list[str]:
         return sorted(self._connectors.keys())
 
@@ -72,6 +79,7 @@ class DatasetRegistry:
         limit: int | None = None,
         filters: dict | None = None,
     ) -> pd.DataFrame:
+        source, entity = self._reference(source, entity)
         return self.get_connector(source).fetch(entity, columns=columns, limit=limit, filters=filters)
 
     def fetch_dataset(
@@ -82,6 +90,7 @@ class DatasetRegistry:
         columns: list[str] | None = None,
         filters: dict | None = None,
     ) -> DatasetHandle:
+        source, entity = self._reference(source, entity)
         df = self.get_connector(source).fetch(entity, columns=columns, filters=filters)
         dataset_id = uuid.uuid4().hex[:12]
         handle = DatasetHandle(dataset_id, df, source=source, entity=entity)
