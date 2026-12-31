@@ -20,4 +20,4 @@ Code that the agent writes runs in the execution backend, not in your process.
 
 ## What leaves your machine
 
-Your keys and data stay on your machine. The model provider you chose receives the prompt, which contains schemas and small results, but not your raw tables.
+Your files and keys stay on your machine. The model provider you chose receives your question, table and column names, and the results of computations. Those results can include rows of your data, so do not use data you may not send to that provider.

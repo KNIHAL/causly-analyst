@@ -18,14 +18,21 @@ The runtime is a FastAPI service on `http://127.0.0.1:8765`. The desktop app sta
 | `final` | The run is complete |
 | `error` | The run failed |
 
-Closing the request stops the run.
+A request with a `chat_id` keeps running if the connection is closed:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /chat/runs/{chat_id}` | Replay the answer from the start and follow it |
+| `POST /chat/runs/{chat_id}/cancel` | Stop it |
+
+A request without a `chat_id` stops when the connection closes.
 
 ## Other endpoints
 
 | Area | Endpoints |
 |---|---|
 | Data folder | `/data-folder`, `/data-folder/files`, `/data-folder/preview` |
-| Artifacts | `/artifacts` |
+| Artifacts | `/artifacts`, `/artifacts/{id}/download`, `POST /artifacts/{id}/save` |
 | Connections | `/connections` |
 | Settings | `/settings/...` |
 | Health | `GET /health` |

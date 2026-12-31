@@ -11,9 +11,13 @@ Causly Analyst does not include a model. You bring an API key for one of these p
 
 ## Adding a key
 
-Open Settings, go to Providers, add the provider and its key, and set a default. The composer in Chat also has a model picker, so you can switch provider or model for the next message.
+Open Settings, go to Providers, add the provider and its key, and set a default. A key that the provider rejects is not saved. The composer in Chat also has a model picker, so you can switch provider or model for the next message.
 
 Keys are encrypted at rest and are never returned by the API. The app only shows a masked placeholder.
+
+## Cost and limits
+
+Each question takes several model calls, and every call resends the instructions and earlier results. In our test, a "why" question used about 25k tokens. Free tiers can hit their limits after a few such questions.
 
 ## Streaming and errors
 
