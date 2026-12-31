@@ -25,7 +25,7 @@ const jsonLd = {
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Windows',
       isAccessibleForFree: true,
-      license: 'https://opensource.org/licenses/MIT',
+      license: 'https://www.apache.org/licenses/LICENSE-2.0',
       codeRepository: repoUrl,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       author: { '@type': 'Organization', name: 'Causly', url: 'https://causly.in' },
@@ -138,7 +138,7 @@ export default function HomePage() {
               </Link>
             </div>
             <p className="max-w-[32rem] text-[0.92rem] text-subtle">
-              In active development. Free, MIT licensed, and you bring your own Gemini, Claude or
+              In active development. Free, Apache 2.0 licensed, and you bring your own Gemini, Claude or
               Groq key.
             </p>
           </div>
