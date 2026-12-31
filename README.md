@@ -2,7 +2,7 @@
 
 **An open-source desktop AI data analyst.** Connect your real data sources, ask a question, and Causly Analyst investigates it like a human analyst: form a hypothesis, test it, collect evidence, and report a finding with charts and reports.
 
-> **Status: in active development.** The backend is built and tested, and the desktop app (Tauri + Next.js) has its main pages. See [docs/STATUS.md](docs/STATUS.md) for the live per-module status and what is left.
+> **Status: early release.** A Windows installer is available from [Releases](https://github.com/KNIHAL/causly-analyst/releases/latest). The installer is not code-signed yet, so Windows may warn you before running it. Some connectors are Beta, and answers can be wrong: check important numbers.
 >
 > Causly Analyst was called Panda Agent until December 2026. Old links to the pandas-agent repository still redirect here.
 
@@ -43,9 +43,15 @@ The desktop app shows the work as it happens: each tool call appears as a step t
 | `artifacts_visualization` | Charts, CSV / Excel / PDF export, reports; everything the agent produces is saved as an artifact | Done |
 | `settings` | Providers, system prompt, data-source mapping, saved connections; secrets encrypted at rest | Done |
 | `desktop_runtime` | FastAPI sidecar that wires everything together | Done |
-| `desktop-app` | Tauri v2 + Next.js UI: Chat, Chats, Data, Artifacts, Settings | In progress |
+| `desktop-app` | Tauri v2 + Next.js UI: Chat, Chats, Data, Artifacts, Settings, in-app updates | Done (Windows) |
 
-**Connectors:** CSV, Excel, PostgreSQL, MySQL, Snowflake, BigQuery, GA4, Mixpanel, Stripe, Shopify, WooCommerce, Salesforce, HubSpot, QuickBooks, Notion, Slack, Google Drive, Microsoft Teams. CSV and Excel files are read from your data folder; the others are added on the Data page under Connections. Several connectors are tested against mocked APIs only and still need live-account verification.
+**Connectors:**
+
+| Checked against a real account or database | Beta |
+|---|---|
+| CSV, Excel, PostgreSQL, MySQL, WooCommerce, Shopify, Notion, Slack, Google Drive, HubSpot, Mixpanel | GA4, Stripe, BigQuery, Snowflake, Microsoft Teams, Salesforce, QuickBooks |
+
+CSV and Excel files are read from your data folder; the others are added on the Data page under Connections.
 
 ## Safety model
 
@@ -117,7 +123,7 @@ Settings, catalogs and the default data folder live in `~/.causly-analyst` (an e
 
 ## Tests
 
-798 backend tests pass; 16 are skipped because they need live database containers. The frontend is checked with `npx tsc --noEmit`, `npx eslint src` and `npm run build`; the same checks run in CI.
+The backend has a pytest suite; some tests are skipped because they need live database containers. The frontend is checked with `npx tsc --noEmit`, `npx eslint src` and `npm run build`; the same checks run in CI.
 
 ## Project docs
 
@@ -128,6 +134,10 @@ The public website (landing page and user docs) is a separate Next.js app in [we
 ## Not in V1
 
 Multi-agent systems, an autonomous operator, a local LLM, a local vector database, a CLI-first product, unrestricted Python execution, and a hosted SaaS.
+
+## Contributing
+
+V1 is meant to be ready to use; making it enterprise-ready needs more hands. See [CONTRIBUTING.md](CONTRIBUTING.md) for adding a connector, improving the landing page or docs, and improving the agent.
 
 ## License
 

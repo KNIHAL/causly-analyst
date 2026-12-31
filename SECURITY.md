@@ -11,7 +11,7 @@ Include what you found, steps to reproduce, and the version or commit. You will 
 
 ## Supported versions
 
-The project is pre-release. Only the `main` branch is supported until v0.1.0 ships.
+Only the latest release and the `main` branch are supported.
 
 ## Scope
 
