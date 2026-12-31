@@ -30,7 +30,19 @@ cd desktop-app && npm ci && npm run dev   # app
 cd website && npm ci && npm run dev       # landing page and docs
 ```
 
-More detail: [development docs](website/content/docs/contributing/development.mdx).
+To run the app in a browser, start the runtime (`python -m desktop_runtime.main`, port 8765) and then `npm run dev` in `desktop-app/` (port 3000).
+
+To build the Windows app (needs Rust):
+
+```powershell
+.\desktop-app\scripts\build-sidecar.ps1   # rebuild after any Python change
+cd desktop-app
+npx tauri dev                              # or: npx tauri build --bundles nsis
+```
+
+Settings and data live in `~/.causly-analyst`; set `CAUSLY_APP_DIR` or `CAUSLY_DATA_DIR` to use other folders.
+
+More detail: [development docs](website/content/docs/contributing/development.mdx) and [runtime API](website/content/docs/reference/runtime-api.mdx).
 
 ## Add a connector
 
@@ -77,4 +89,4 @@ Open areas, none of them built yet. Open an issue to discuss one before starting
 
 ## Conduct
 
-Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Contributions are released under the [MIT license](LICENSE).
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Contributions are released under the [Apache License 2.0](LICENSE).
