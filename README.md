@@ -20,6 +20,25 @@
 3. **Add data.** Put a CSV or Excel file on the **Data** page, or add a connection.
 4. **Ask.** For example: *"Total sales by region, as a chart."*
 
+## Measured results
+
+**A "why" question** (v0.1.5, `gemini-3.5-flash-lite`, 31 December 2026). Orders and a change log were stored in Notion, with a cause planted in synthetic data, and no file was attached. In 5 runs of the same question:
+
+- 5 of 5 found the cause (a payment gateway switch in one region).
+- 4 of 5 also showed the failed payments behind it.
+- It used 124.7k tokens in total, about 25k per question. That is high, and [reducing it](https://github.com/KNIHAL/causly-analyst/issues/139) is open work.
+
+One run with Groq `gpt-oss-120b` did not find the cause.
+
+**AnalystBench** (our own benchmark, not public yet; one run each, `gemini-3.1-flash-lite`, 28–30 December 2026):
+
+| Suite (synthetic) | Causly Analyst | Model alone |
+|---|---|---|
+| SaaSCo | 37/39 | 38/39 |
+| ShopCo | 38/42 | 40/42 |
+
+The agent scored slightly below the model on its own here. Closing that gap is open work too.
+
 ## Data sources
 
 | Checked against a real account or database | Beta: less verified |
